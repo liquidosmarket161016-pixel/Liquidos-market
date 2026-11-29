@@ -1570,7 +1570,7 @@ function entradaModal(pid) {
 /* ---------- salida de inventario (sin venta) ---------- */
 const SALIDA_MOT = ["Consumo personal", "Insumo michelada", "Cortesía", "Daño", "Vencido", "Cambio a proveedor"];
 function salidaModal(pid) {
-  if (!canCaja()) return;
+  if (!isSocio()) return; // solo socios y administrador: los empleados no registran salidas
   const p = pid ? prodById(pid) : null;
   const pick = p ? `<div class="li"><div class="a"><span class="muted small">Producto</span><b>${esc(p.n)}</b><span class="muted small">Hay ${st.stock[p.id] ? fq(st.stock[p.id].q) + " " + invUnit(p) : "sin conteo"}</span></div><button class="linkbtn" data-act="salida">Cambiar</button></div>` :
     `<div class="field"><label>Producto</label><input id="sal_s" placeholder="Busca el producto…" autocomplete="off"></div><div id="sal_res"></div>`;
@@ -1593,6 +1593,7 @@ function salidaModal(pid) {
   }
 }
 async function saveSalida(pid) {
+  if (!isSocio()) return;
   const p = prodById(pid); if (!p) return;
   const mot = st._salMot, raw = $("#sal_q").value.replace(",", ".").trim(), qn = r2(Number(raw)), note = $("#sal_n").value.trim();
   if (!mot) { $("#sal_err").textContent = "Elige por qué sale"; return; }
