@@ -224,6 +224,7 @@ textarea{width:100%;min-height:200px;background:var(--card2);color:var(--tx);bor
   <section class="view" id="v-cuentas">
     <div class="sec"><div class="h1">Cuentas abiertas</div><div class="muted small">Mesas, sillas y clientes con pedido sin cobrar</div></div>
     <div class="tgrid" id="tgrid"></div>
+    <div id="pendBox" style="padding:0 14px"></div>
   </section>
 
   <!-- CIERRE -->
@@ -497,6 +498,7 @@ function renderCuentas() {
   }
   h += `<button class="tcard new" data-act="newtab">+ Abrir cuenta</button>`;
   $("#tgrid").innerHTML = h;
+  const pb = $("#pendBox"); if (pb) pb.innerHTML = pendientesBox();
 }
 
 /* ---------- render: cierre ---------- */
@@ -637,6 +639,7 @@ function confirmBox(title, msg, okLabel, onOk, danger) {
 function whoModal() {
   const opt = arr => `<div class="opts">${arr.map(s => `<button data-act="setme" data-id="${esc(s)}" style="${ME === s ? "background:#fff;color:#000" : ""}">${esc(s)}</button>`).join("")}</div>`;
   openModal(`<div class="hd"><div><div class="h1">¿Quién está usando este celular?</div><div class="muted small">${FB && esCuentaLocal() ? "En el computador del local se pide al abrir y se cierra solo a los " + INACTIVIDAD_MIN + " minutos sin uso." : "Se recuerda en este dispositivo. Puedes cambiarlo tocando tu nombre arriba."}</div></div>${ME ? '<button class="x" data-act="close">✕</button>' : ""}</div>
+    ${!ME && st.turno && st.turno.cierre ? `<div style="text-align:center;padding:18px 10px;margin:10px 0;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)"><div style="font-size:40px">🔒</div><div class="h1" style="margin:6px 0">Caja cerrada</div><div class="muted small">${hora(st.turno.cierre.at)} · cerró ${esc(st.turno.cierre.by)}${st.turno.cierre.reapertura ? " · reapertura " + st.turno.cierre.reapertura : ""} · ${st.turno.cierre.diferencia === 0 ? "cuadró ✅" : difTxt(st.turno.cierre.diferencia)}</div><div class="muted small" style="margin-top:6px">No se pueden tomar pedidos hasta mañana. Un socio o la encargada puede reabrir la caja.</div></div>` : ""}
     ${ME && canCaja() && st.turno && st.turno.socio === ME ? `<button class="btn pri block" data-act="mycaja" style="margin-top:10px">${st.turno.cierre ? "Caja de hoy · día cerrado" : "Mi caja de hoy · base o cerrar el día"}</button>` : ""}
     ${ME ? `<button class="btn block" data-act="logout" style="margin-top:10px">Salir de mi usuario (${esc(ME)})</button>` : ""}
     <h3 class="muted small" style="margin:14px 0 0;letter-spacing:.06em">SOCIOS · caja y cierre</h3>${opt(SOCIOS)}
@@ -818,7 +821,9 @@ async function addItem(pid, useAlt) {
   await addRaw(it);
   toast(`+ ${a ? a.l : p.ml || "1"} ${shortName(p)} → ${targetName()}`);
 }
+const diaCerrado = () => !!(st.turno && st.turno.cierre);
 async function addRaw(it) {
+  if (diaCerrado()) { avisoDiaCerrado(); return; }
   const t = st.target;
   if (t === "mostrador") { st.cart.push(Object.assign({ id: Store.newId() }, it)); renderAll(); return; }
   const id = Store.newId();
@@ -883,7 +888,7 @@ function startPay() {
   }
   if (st.turno.cierre) {
     if (!canCaja()) { toast("El día ya se cerró. Pide a quien tiene la caja que la reabra."); return; }
-    pendingCharge = startPay; confirmBox("El día ya se cerró", "Para registrar esta venta hay que reabrir la caja. El cierre anterior queda guardado y luego puedes cerrar de nuevo.", "Reabrir y cobrar", reopenDay); return;
+    pendingCharge = startPay; reopenModal(); return;
   }
   const its = targetItems().slice();
   if (!its.length) return;
@@ -1440,7 +1445,7 @@ async function logMov(m) {
 const CAM_KEY = "lm_cam";
 const camOn = () => { try { return localStorage.getItem(CAM_KEY) === "1"; } catch (e) { return false; } };
 // en qué momentos se toma foto y cada cuánto como mínimo (minutos); las ventas normales no toman foto
-const CAM_TIPOS = { turno: [0, "turno"], cierre: [0, "cierre"], gaveta: [0, "gaveta"], anulacion: [0, "anulacion"], cuenta: [0, "cuenta"], salida: [0, "salida"], ajuste: [15, "conteo"], inicial: [15, "conteo"] };
+const CAM_TIPOS = { reapertura: [0, "reapertura"], fiado: [0, "fiado"], turno: [0, "turno"], cierre: [0, "cierre"], gaveta: [0, "gaveta"], anulacion: [0, "anulacion"], cuenta: [0, "cuenta"], salida: [0, "salida"], ajuste: [15, "conteo"], inicial: [15, "conteo"] };
 const camLast = {};
 async function camShot() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Este navegador no permite usar la cámara");
@@ -1476,7 +1481,7 @@ async function logReg(tipo, d) {
   const f = camFoto(tipo); if (f) doc.foto = f;
   try { await Store.set("registro/" + Store.newId(), doc); } catch (e) { console.error(e); }
 }
-const REG_TIPOS = { anulacion: "Venta anulada", cuenta: "Cuenta cancelada", ajuste: "Ajuste de conteo", inicial: "Conteo inicial", entrada: "Entrada de mercancía", salida: "Salida de inventario", producto: "Producto eliminado", turno: "Inicio de turno", cierre: "Cierre del día", gaveta: "Gaveta abierta sin venta" };
+const REG_TIPOS = { anulacion: "Venta anulada", cuenta: "Cuenta cancelada", ajuste: "Ajuste de conteo", inicial: "Conteo inicial", entrada: "Entrada de mercancía", salida: "Salida de inventario", producto: "Producto eliminado", turno: "Inicio de turno", cierre: "Cierre del día", gaveta: "Gaveta abierta sin venta", reapertura: "Reapertura de caja", fiado: "Pendiente por cobrar", pagofiado: "Pago de pendiente" };
 const resumenItems = its => (its || []).map(i => `${i.q > 1 ? i.q + "× " : ""}${i.n || ""}${i.v ? " (" + i.v + ")" : ""}`).join(", ");
 async function applyStock(lines, sign) {
   for (const l of lines) {
@@ -2113,7 +2118,7 @@ function impresoraBox() {
 
 
 /* ---------- respaldo completo ---------- */
-const BACKUP_COLS = ["catalog", "config", "stock", "movs", "sales", "dias", "turnos", "tabs", "items", "cotiz", "registro"];
+const BACKUP_COLS = ["catalog", "config", "stock", "movs", "sales", "dias", "turnos", "tabs", "items", "cotiz", "registro", "fiados"];
 async function readAll(col) {
   if (Store.db) { const sn = await Store.db.collection(col).get(); const o = {}; for (const d of sn.docs) o[d.id] = d.data(); return o; }
   const o = {}; for (const [id, d] of Store._c(col)) o[id] = d; return o;
@@ -2409,6 +2414,9 @@ function regLine(r) {
   else if (r.tipo === "turno") { det = `Contó ${fmt(r.contado || 0)}${r.diferencia ? " · diferencia " + fmt(r.diferencia) : " · completo"}${r.motivo ? " · " + esc(r.motivo) : ""}`; }
   else if (r.tipo === "cierre") { det = `Vendió ${fmt(r.total || 0)} · contó ${fmt(r.contado || 0)}${r.diferencia ? " · diferencia " + fmt(r.diferencia) : " · cuadró"}`; }
   else if (r.tipo === "gaveta") { det = "Desde el botón de la gaveta"; }
+  else if (r.tipo === "reapertura") { det = `Reapertura ${r.n} · base ${fmt(r.base || 0)}${r.motivo ? " · " + esc(r.motivo) : ""}`; }
+  else if (r.tipo === "fiado") { det = `${esc(r.label)} · autorizó <b>${esc(r.autorizo || "")}</b>${r.detalle ? "<br>" + esc(r.detalle) : ""}`; val = fmt(r.total); }
+  else if (r.tipo === "pagofiado") { det = `${esc(r.label)} · pagó después de ${r.diasDeuda || 0} día(s)`; val = fmt(r.total); }
   else if (r.tipo === "producto") { det = esc(r.label) + (r.from != null ? ` · tenía ${fq(r.from)}` : ""); }
   else { det = `${esc(r.label)}${r.motivo ? " · " + esc(r.motivo) : ""} · ${r.from != null ? fq(r.from) + " → " : ""}${fq(r.to)}${r.nota ? " · " + esc(r.nota) : ""}`; val = (r.dif > 0 ? "+" : "") + fq(r.dif); }
   return `<div class="li"><div class="a"><b>${esc(t)}</b><span class="muted small">${esc(r.day)} ${hora(r.ts)} · <b>${esc(r.by)}</b></span><span class="small">${det}</span>${r.foto ? `<button class="linkbtn" style="display:block;text-align:left;padding:6px 0 0" data-act="regfoto" data-id="${esc(r.foto)}">📷 Ver foto</button>` : ""}</div><b class="num" style="${neg ? "color:#ff8a8a" : ""}">${val}</b></div>`;
@@ -2426,10 +2434,10 @@ async function regModal(filtro) {
   if (!isDueno()) return;
   if (filtro === undefined || !regCache) { openModal(hd("Registro de movimientos", "Cargando…") + `<div class="empty">Cargando…</div>`); try { regCache = await regLoad(); } catch (e) { console.error(e); closeModal(); toast("No se pudo cargar el registro. Revisa la conexión."); return; } }
   st._regF = filtro || "todo";
-  const f = filtro || "todo", list = regCache.filter(r => f === "todo" || r.tipo === f || (f === "ajuste" && r.tipo === "inicial") || (f === "caja" && ["turno", "cierre", "gaveta"].includes(r.tipo)));
+  const f = filtro || "todo", list = regCache.filter(r => f === "todo" || r.tipo === f || (f === "ajuste" && r.tipo === "inicial") || (f === "caja" && ["turno", "cierre", "gaveta", "reapertura"].includes(r.tipo)) || (f === "fiado" && ["fiado", "pagofiado"].includes(r.tipo)));
   const chip = (k, l) => `<button class="${f === k ? "on" : ""}" data-act="regf" data-id="${k}">${l}</button>`;
   openModal(hd("Registro de movimientos", "Solo lo ven los socios") + `
-    <div class="quick" style="flex-wrap:wrap">${chip("todo", "Todo")}${chip("caja", "Caja")}${chip("anulacion", "Anulaciones")}${chip("cuenta", "Cuentas canceladas")}${chip("ajuste", "Ajustes")}${chip("entrada", "Entradas")}${chip("salida", "Salidas")}${chip("producto", "Productos eliminados")}</div>
+    <div class="quick" style="flex-wrap:wrap">${chip("todo", "Todo")}${chip("caja", "Caja")}${chip("fiado", "Pendientes")}${chip("anulacion", "Anulaciones")}${chip("cuenta", "Cuentas canceladas")}${chip("ajuste", "Ajustes")}${chip("entrada", "Entradas")}${chip("salida", "Salidas")}${chip("producto", "Productos eliminados")}</div>
     ${list.length ? list.slice(0, 200).map(regLine).join("") : `<div class="empty">Todavía no hay movimientos registrados${f !== "todo" ? " de este tipo" : ""}.</div>`}
     <button class="btn block" data-act="close" style="margin-top:10px">Cerrar</button>`);
 }
@@ -2437,9 +2445,12 @@ async function regModal(filtro) {
 /* ---------- Gastos de caja y cerrar el día ---------- */
 const gastosDia = t => (t && t.gastosDia) || [];
 function cajaCalc() {
-  const t = st.turno || {}, base = Number(t.base) || 0, cash = sum(st.sales, s => s.cash), tr = sum(st.sales, s => s.transfer), total = sum(st.sales, s => s.total);
-  const gastos = sum(gastosDia(t), g => g.v);
-  return { base, cash, tr, total, n: st.sales.length, gastos, enCaja: base + cash - gastos };
+  const t = st.turno || {}, tramo = t.tramo || null, desde = tramo ? tramo.desde : 0;
+  const ventas = tramo ? st.sales.filter(s => (s.ts || 0) >= desde) : st.sales;
+  const base = tramo ? (Number(tramo.base) || 0) : (Number(t.base) || 0);
+  const cash = sum(ventas, s => s.cash), tr = sum(ventas, s => s.transfer), total = sum(ventas, s => s.total);
+  const gastos = sum(gastosDia(t).filter(g => !tramo || (g.at || 0) >= desde), g => g.v);
+  return { base, cash, tr, total, n: ventas.length, gastos, enCaja: base + cash - gastos, tramo: tramo ? tramo.n : 0, totalDia: sum(st.sales, s => s.total), nDia: st.sales.length };
 }
 function gastoModal() {
   if (!canCaja()) return;
@@ -2468,16 +2479,34 @@ function gastosBox(editable) {
   return `<div class="box"><h3>Gastos de caja</h3>${g.length ? g.map(x => `<div class="li"><div class="a"><b>${esc(x.c)}</b><span class="muted small">${hora(x.at)} · ${esc(x.by || "")}</span></div><div style="display:flex;gap:12px;align-items:center"><b class="num">− ${fmt(x.v)}</b>${editable ? `<button class="linkbtn" data-act="gastodel" data-id="${esc(x.id)}">Borrar</button>` : ""}</div></div>`).join("") : `<div class="muted small" style="padding:8px 0">No hubo gastos hoy.</div>`}
     ${editable ? `<button class="btn block" data-act="gasto" style="margin:8px 0 10px">+ Gasto</button>` : ""}</div>`;
 }
+function abiertasModal() {
+  const tabs = sortedTabs().filter(t => targetItems(t.id).length), vacias = st.tabs.filter(t => !targetItems(t.id).length);
+  const fila = (id, name, its) => `<div class="li" style="flex-wrap:wrap;gap:8px"><div class="a"><b>${esc(name)}</b><span class="muted small">${its.length} producto(s) · <b class="num">${fmt(sum(its, i => i.p))}</b></span></div>
+     <div style="display:flex;gap:8px"><button class="btn pri" data-act="czcobrar" data-id="${esc(id)}">Cobrar</button><button class="btn" data-act="czcancel" data-id="${esc(id)}">Cancelar</button></div>
+     ${id !== "mostrador" ? `<div style="width:100%;text-align:right"><button class="linkbtn small" style="font-size:12px;opacity:.75" data-act="fiadonew" data-id="${esc(id)}">Caso excepcional: pasar a pendiente por cobrar</button></div>` : ""}</div>`;
+  openModal(hd("Antes de cerrar el día", "Hay cuentas sin cobrar") + `
+    <div class="warn" style="margin:0 0 10px">No se puede cerrar el día con cuentas abiertas. Cóbralas o cancélalas.</div>
+    ${st.cart.length ? fila("mostrador", "Mostrador", st.cart) : ""}${tabs.map(t => fila(t.id, t.name, targetItems(t.id))).join("")}
+    ${vacias.length ? `<div class="muted small" style="margin-top:8px">${vacias.length} cuenta(s) vacía(s) se cerrarán solas.</div>` : ""}
+    <button class="btn block" data-act="close" style="margin-top:12px">Volver</button>`);
+}
+async function cerrarVacias() {
+  for (const t of st.tabs.filter(t => !targetItems(t.id).length)) { try { await Store.del("tabs/" + t.id); } catch (e) { console.error(e); } }
+  st.tabs = st.tabs.filter(t => targetItems(t.id).length);
+}
 function closeDayModal() {
   if (!canCaja()) return;
   if (st.cierreDay !== st.today) { st.cierreDay = st.today; subSales(); }
   if (!st.turno || !st.turno.socio) { toast("La caja de hoy no se ha abierto"); return; }
-  const r = cajaCalc(), abiertas = st.tabs.length + (st.cart.length ? 1 : 0);
+  if (st.cart.length || st.tabs.some(t => targetItems(t.id).length)) { abiertasModal(); return; }
+  if (st.tabs.length) cerrarVacias();
+  const r = cajaCalc(), abiertas = 0;
   cz = { cuadra: null };
   if (FB && prnUrl()) bridge({ accion: "cajon" }).catch(() => toast("No se pudo abrir la gaveta: revisa XAMPP"));
-  openModal(hd("Cerrar el día", dayLabel(st.today) + " · caja de " + esc(st.turno.socio)) + `
+  openModal(hd(r.tramo ? "Cerrar la reapertura " + r.tramo : "Cerrar el día", dayLabel(st.today) + " · caja de " + esc(st.turno.socio)) + `
+    ${r.tramo ? `<div class="note" style="margin:0 0 10px">🔁 <b>Reapertura ${r.tramo}</b>: se cuadra solo lo que pasó desde que se reabrió. La base es lo que quedó en la gaveta.</div>` : ""}
     ${abiertas ? `<div class="warn" style="margin:0 0 10px">⚠︎ Hay ${abiertas} cuenta(s) sin cobrar. Cóbralas antes de cerrar.</div>` : ""}
-    <div class="li"><span class="muted">Base</span><b class="num">${fmt(r.base)}</b></div>
+    <div class="li"><span class="muted">${r.tramo ? "Quedó en la gaveta al cerrar" : "Base"}</span><b class="num">${fmt(r.base)}</b></div>
     <div class="li"><span class="muted">+ Ventas en efectivo</span><b class="num">${fmt(r.cash)}</b></div>
     ${r.gastos ? `<div class="li"><span class="muted">− Gastos de caja</span><b class="num">${fmt(r.gastos)}</b></div>` : ""}
     <div class="total"><span class="muted">Debe haber en caja</span><b class="num">${fmt(r.enCaja)}</b></div>
@@ -2516,8 +2545,11 @@ async function saveCierre() {
   if (cz.lleva < 0) { toast("La base no puede ser mayor que lo que hay en caja"); $("#czBase").focus(); return; }
   const r = cz.r;
   const cierre = { by: ME, at: Date.now(), base: r.base, ventas: r.n, total: r.total, efectivo: r.cash, transferencias: r.tr, gastos: r.gastos, esperado: r.enCaja, contado: cz.contado, diferencia: cz.contado - r.enCaja, cuadra: cz.contado === r.enCaja, baseManana: cz.base, retirado: cz.lleva, notas: ($("#czNotas").value || "").trim() };
-  const data = Object.assign({}, st.turno, { cierre });
-  try { await Store.set("turnos/" + st.today, data); st.turno = data; closeModal(); renderAll(); toast("Día cerrado ✅"); logReg("cierre", { total: cierre.total, contado: cierre.contado, diferencia: cierre.diferencia, retirado: cierre.retirado }); if (FB && prnUrl()) printCierre(cierre); }
+  if (r.tramo) { cierre.reapertura = r.tramo; cierre.totalDia = r.totalDia; cierre.ventasDia = r.nDia; }
+  const fh = fiadosDelDia(st.today);
+  if (fh.length) cierre.pendientes = fh.map(f => ({ cliente: f.cliente, total: f.total, autorizo: f.autorizo }));
+  const data = Object.assign({}, st.turno, { cierre }); delete data.tramo;
+  try { await Store.set("turnos/" + st.today, data); st.turno = data; closeModal(); renderAll(); toast(r.tramo ? "Reapertura " + r.tramo + " cerrada ✅" : "Día cerrado ✅"); if (FB && esCuentaLocal()) setTimeout(() => logoutMe(), 1800); logReg("cierre", { total: cierre.total, contado: cierre.contado, diferencia: cierre.diferencia, retirado: cierre.retirado }); if (FB && prnUrl()) printCierre(cierre); }
   catch (e) { writeErr(e); }
 }
 function cierreParaImprimir(c) {
@@ -2528,7 +2560,8 @@ function cierreParaImprimir(c) {
     ventas: c.ventas, total: c.total, efectivo: c.efectivo, transferencias: c.transferencias,
     gastos: g.map(x => ({ c: x.c, v: x.v })), total_gastos: c.gastos || 0,
     base: c.base, esperado: c.esperado, contado: c.contado, diferencia: c.diferencia,
-    base_manana: c.baseManana, se_lleva: c.retirado, notas: c.notas || "",
+    base_manana: c.baseManana, se_lleva: c.retirado,
+    notas: [c.reapertura ? `*** CIERRE DE REAPERTURA ${c.reapertura} ***` : "", c.reapertura ? `Ventas del dia completo: ${c.ventasDia} por ${fmt(c.totalDia)}` : "", ...(c.pendientes || []).map(f => `Pendiente por cobrar: ${f.cliente} ${fmt(f.total)} (autorizo ${f.autorizo})`), c.notas || ""].filter(Boolean).join("\n"),
     abiertas, total_abiertas: open.reduce((a, b) => a + b, 0) + sum(st.cart, i => i.p)
   };
 }
@@ -2547,7 +2580,10 @@ function cierreText(c) {
   return `\n*Cierre de caja*\nCerró: ${c.by} · ${fechaHora(c.at)}\nCaja: ${difTxt(c.diferencia)} (debía haber ${fmt(c.esperado)}, había ${fmt(c.contado)})\n${c.baseManana != null ? `Base para mañana: ${fmt(c.baseManana)}\nSe lleva en efectivo: ${fmt(c.retirado)}\n` : ""}${c.notas ? "Notas: " + c.notas + "\n" : ""}`;
 }
 function cierreBox(c) {
-  return `<div class="box"><h3>Caja cerrada</h3>
+  const ant = (st.turno && st.turno.cierresAnteriores) || [];
+  return `<div class="box"><h3>Caja cerrada${c.reapertura ? " · reapertura " + c.reapertura : ""}</h3>
+    ${ant.length ? `<div class="muted small" style="margin-bottom:6px">Cierres anteriores de hoy: ${ant.map((x, i) => `${i ? "reapertura " + i : "primer cierre"} ${hora(x.at)} (${esc(x.by)}, ${x.diferencia === 0 ? "cuadró" : difTxt(x.diferencia)})`).join(" · ")}</div>` : ""}
+    ${c.pendientes && c.pendientes.length ? `<div class="note" style="border-left-color:#ffd27a">Pendiente por cobrar: ${c.pendientes.map(f => esc(f.cliente) + " " + fmt(f.total)).join(" · ")}</div>` : ""}
     <div class="li"><div class="a"><b>${esc(c.by)}</b><span class="muted small">${fechaHora(c.at)}</span></div></div>
     <div class="li"><span class="muted">¿Cuadró?</span><b>${c.diferencia === 0 ? "Sí ✅" : c.diferencia > 0 ? "No · sobraron " + fmt(c.diferencia) : "No · faltaron " + fmt(-c.diferencia)}</b></div>
     ${c.diferencia ? `<div class="li"><span class="muted">Debía haber / había</span><b class="num">${fmt(c.esperado)} / ${fmt(c.contado)}</b></div>` : ""}
@@ -2556,11 +2592,33 @@ function cierreBox(c) {
     ${FB && prnUrl() ? `<button class="btn block" data-act="reprintcz" style="margin:6px 0">Reimprimir cierre</button>` : ""}
     <div style="text-align:center;padding:8px 0"><button class="linkbtn" data-act="czreopen">Reabrir la caja</button></div></div>`;
 }
+function avisoDiaCerrado() {
+  if (!canCaja()) { toast("El día ya se cerró. No se pueden tomar pedidos hasta que se reabra la caja."); return; }
+  reopenModal();
+}
+function reopenModal() {
+  if (!canCaja()) { toast("Solo un socio o la encargada pueden reabrir la caja"); return; }
+  const c = st.turno && st.turno.cierre; if (!c) return;
+  const n = ((st.turno.cierresAnteriores || []).length) + 1;
+  openModal(hd("Reabrir la caja", "El día ya se cerró") + `
+    <p class="muted">Se abre la <b>reapertura ${n}</b>. La base será lo que quedó en la gaveta al cerrar: <b class="num">${fmt(c.baseManana != null ? c.baseManana : c.contado)}</b>. Al terminar hay que volver a cerrar el día.</p>
+    <div class="field"><label>¿Por qué se reabre? (obligatorio)</label><input id="roMot" placeholder="Ej: llegó un cliente, se cerró por error…" autocomplete="off"></div>
+    <div class="row"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="reopenok">Reabrir</button></div>`);
+  setTimeout(() => { const i = $("#roMot"); if (i) i.focus(); }, 50);
+}
 async function reopenDay() {
+  const mot = (($("#roMot") || {}).value || "").trim();
+  if (!mot) { toast("Escribe por qué se reabre"); const i = $("#roMot"); if (i) i.focus(); return; }
   const data = Object.assign({}, st.turno); const prev = data.cierre; delete data.cierre;
   data.cierresAnteriores = (data.cierresAnteriores || []).concat(prev ? [prev] : []);
-  try { await Store.set("turnos/" + st.today, data); st.turno = data; closeModal(); renderAll(); toast("Caja reabierta"); if (pendingCharge) { const f = pendingCharge; pendingCharge = null; f(); } }
-  catch (e) { writeErr(e); }
+  const n = data.cierresAnteriores.length, now = Date.now();
+  data.tramo = { n, desde: now, base: prev ? (prev.baseManana != null ? prev.baseManana : prev.contado) : 0, by: ME, motivo: mot };
+  data.reaperturas = (data.reaperturas || []).concat([{ n, at: now, by: ME, motivo: mot, base: data.tramo.base }]);
+  try {
+    await Store.set("turnos/" + st.today, data); st.turno = data; closeModal(); renderAll(); toast("Caja reabierta · reapertura " + n);
+    logReg("reapertura", { n, motivo: mot, base: data.tramo.base });
+    if (pendingCharge) { const f = pendingCharge; pendingCharge = null; f(); }
+  } catch (e) { writeErr(e); }
 }
 async function lastCierre() {
   for (let i = 1; i <= 10; i++) {
@@ -2573,6 +2631,90 @@ async function lastCierre() {
     } catch (e) { console.error(e); return null; }
   }
   return null;
+}
+
+/* ---------- pendientes por cobrar (fiados: caso excepcional, los autoriza un socio) ---------- */
+let fiados = [];
+const fiadosDelDia = day => fiados.filter(f => f.day === day);
+const fiadosPend = () => fiados.filter(f => f.estado === "pendiente").sort((a, b) => a.at - b.at);
+const diasDesde = ts => Math.floor((Date.now() - ts) / 864e5);
+function fiadoModal(tabId) {
+  if (!canCaja()) return;
+  const tb = st.tabs.find(t => t.id === tabId), its = targetItems(tabId);
+  if (!tb || !its.length) { toast("La cuenta está vacía"); return; }
+  const aut = SOCIOS.concat(ADMINS);
+  openModal(hd("Pendiente por cobrar", "Caso excepcional · lo autoriza un socio") + `
+    <div class="warn" style="margin:0 0 10px">Úsalo solo si el cliente no pudo pagar hoy. Los productos salen del inventario y la plata entra el día que pague.</div>
+    <div class="li"><div class="a"><b>${esc(tb.name)}</b><span class="muted small">${its.length} producto(s)</span></div><b class="num">${fmt(sum(its, i => i.p))}</b></div>
+    <div class="field"><label>Nombre del cliente (obligatorio)</label><input id="fiCli" value="${esc(/^(mesa|silla)/i.test(tb.name) ? "" : tb.name)}" placeholder="Ej: Carlos, vecino de la esquina" autocomplete="off"></div>
+    <div class="field"><label>Teléfono (opcional)</label><input id="fiTel" inputmode="tel" placeholder="300 000 0000"></div>
+    <div class="field"><label>¿Qué socio autoriza?</label><select id="fiAut">${aut.map(a => `<option ${a === ME ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+    <div class="field"><label>Contraseña del socio que autoriza</label>${pinInput("fiPin")}</div>
+    <div class="row"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="fiadook" data-id="${esc(tabId)}">Pasar a pendiente</button></div>`);
+}
+async function saveFiado(tabId) {
+  const tb = st.tabs.find(t => t.id === tabId), its = targetItems(tabId);
+  if (!tb || !its.length) { closeModal(); return; }
+  const cli = ($("#fiCli").value || "").trim(), tel = ($("#fiTel").value || "").trim(), aut = $("#fiAut").value, pin = ($("#fiPin").value || "").trim();
+  if (!cli) { toast("Escribe el nombre del cliente"); $("#fiCli").focus(); return; }
+  if (!(SOCIOS.includes(aut) || ADMINS.includes(aut))) { toast("Solo un socio puede autorizar"); return; }
+  if (!pins[aut]) { toast(aut + " todavía no tiene contraseña creada"); return; }
+  if (await pinHash(aut, pin) !== pins[aut]) { toast("Contraseña incorrecta"); $("#fiPin").value = ""; $("#fiPin").focus(); return; }
+  const lines = groupLines(its).map(g => { const pr = prodById(g.pid); return { pid: g.pid, cat: pr ? pr.cat : "", n: g.n, v: g.v, by: g.by, q: g.q, p: g.p, c: g.c }; });
+  const now = Date.now(), id = Store.newId();
+  const doc = { cliente: cli, tel, origen: tb.name, items: lines, total: sum(its, i => i.p), cost: sum(its, i => i.c), day: st.today, at: now, by: ME, autorizo: aut, estado: "pendiente" };
+  try {
+    await Store.set("fiados/" + id, doc); fiados.push(Object.assign({ id }, doc));
+    applyStock(lines, 1);
+    for (const i of its) await Store.del("items/" + i.id);
+    await Store.del("tabs/" + tabId);
+    st.items = st.items.filter(i => i.tab !== tabId); st.tabs = st.tabs.filter(t => t.id !== tabId); st.target = "mostrador";
+    logReg("fiado", { ref: id, label: cli, total: doc.total, autorizo: aut, detalle: resumenItems(its) });
+    closeModal(); renderAll(); toast("Pendiente por cobrar: " + cli + " " + fmt(doc.total));
+    if (st.tabs.some(t => targetItems(t.id).length) || st.cart.length) abiertasModal();
+  } catch (e) { writeErr(e); }
+}
+function pendientesBox() {
+  if (!canCaja()) return "";
+  const l = fiadosPend(); if (!l.length) return "";
+  return `<div class="box" style="margin-top:14px"><h3>Pendientes por cobrar</h3>${l.map(f => { const d = diasDesde(f.at); return `<div class="li"><div class="a"><b>${esc(f.cliente)}</b><span class="muted small">${esc(f.day)} · autorizó ${esc(f.autorizo)} · <span style="${d > 8 ? "color:#ff8a8a;font-weight:700" : ""}">${d === 0 ? "hoy" : "hace " + d + " día" + (d === 1 ? "" : "s")}</span></span></div><div style="display:flex;gap:10px;align-items:center"><b class="num">${fmt(f.total)}</b><button class="btn pri" data-act="fiadocobrar" data-id="${esc(f.id)}">Cobrar</button></div></div>`; }).join("")}
+    <div class="muted small" style="margin-top:6px">Total pendiente: <b class="num">${fmt(sum(l, f => f.total))}</b></div></div>`;
+}
+let fp = null;
+function fiadoPayModal(id) {
+  if (!canCaja()) return;
+  const f = fiados.find(x => x.id === id); if (!f || f.estado !== "pendiente") return;
+  if (!(st.turno && st.turno.socio)) { toast("Primero abre la caja de hoy"); return; }
+  if (diaCerrado()) { avisoDiaCerrado(); return; }
+  fp = { id, method: "cash" };
+  openModal(hd("Cobrar pendiente", esc(f.cliente) + " · desde " + esc(f.day)) +
+    f.items.map(i => `<div class="li"><div class="a"><b>${esc(vlabel(i.n, i.v))}</b><span class="muted small num">${i.q} × ${fmt(i.p)}</span></div><b class="num">${fmt(i.q * i.p)}</b></div>`).join("") + `
+    <div class="total"><span class="muted">Total</span><b class="num">${fmt(f.total)}</b></div>
+    <div class="seg" id="fpSeg" style="display:flex;gap:8px;margin:10px 0"><button class="btn" data-act="fiadopm" data-id="cash" style="flex:1">Efectivo</button><button class="btn" data-act="fiadopm" data-id="tr" style="flex:1">Transferencia</button><button class="btn" data-act="fiadopm" data-id="mix" style="flex:1">Mixto</button></div>
+    <div class="field" id="fpMixW" style="display:none"><label>¿Cuánto paga en efectivo?</label><input id="fpCash" inputmode="numeric" placeholder="$0"></div>
+    <div class="muted small" style="margin-bottom:10px">La plata entra en la caja de hoy. El inventario ya se descontó cuando se dejó pendiente.</div>
+    <div class="row"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="fiadopayok">Registrar pago</button></div>`);
+  fiadoPayDraw();
+}
+function fiadoPayDraw() {
+  document.querySelectorAll("#fpSeg button").forEach(b => b.classList.toggle("pri", b.dataset.id === fp.method));
+  const w = $("#fpMixW"); if (w) w.style.display = fp.method === "mix" ? "" : "none";
+}
+async function saveFiadoPago() {
+  const f = fiados.find(x => x.id === fp.id); if (!f) return;
+  let cash = 0, transfer = 0;
+  if (fp.method === "cash") cash = f.total; else if (fp.method === "tr") transfer = f.total;
+  else { cash = digits($("#fpCash").value); if (!cash || cash >= f.total) { toast("En mixto escribe cuánto paga en efectivo (menos del total)"); return; } transfer = f.total - cash; }
+  const now = Date.now(), saleId = Store.newId();
+  const sale = { inv: false, fiado: f.id, day: dayKey(now), ts: now, socio: ME, caja: st.turno.socio, label: "Pago pendiente · " + f.cliente, items: f.items, total: f.total, cost: f.cost, cash, transfer, received: 0, change: 0 };
+  const upd = Object.assign({}, f, { estado: "pagado", pago: { at: now, by: ME, saleId, cash, transfer } }); delete upd.id;
+  try {
+    await Store.set("sales/" + saleId, sale); await Store.set("fiados/" + f.id, upd);
+    Object.assign(f, upd);
+    if (FB && prnUrl() && cash) bridge({ accion: "cajon" }).catch(() => {});
+    logReg("pagofiado", { ref: f.id, label: f.cliente, total: f.total, cash, transfer, diasDeuda: diasDesde(f.at) });
+    fp = null; closeModal(); renderAll(); toast("Pago registrado: " + f.cliente + " " + fmt(f.total));
+  } catch (e) { writeErr(e); }
 }
 
 /* ---------- cotizaciones (precio al público + descuento opcional) ---------- */
@@ -2834,7 +2976,15 @@ document.addEventListener("click", async e => {
     case "gastook": saveGasto(); break;
     case "gastodel": confirmBox("Borrar gasto", "Se quita este gasto de la caja de hoy.", "Borrar", () => delGasto(id), true); break;
     case "czok": saveCierre(); break;
-    case "czreopen": confirmBox("Reabrir la caja", "El cierre de hoy se guarda como anterior y la caja queda abierta otra vez.", "Reabrir", reopenDay); break;
+    case "czreopen": reopenModal(); break;
+    case "reopenok": reopenDay(); break;
+    case "czcobrar": closeModal(); st.target = id; showView("vender"); renderAll(); startPay(); break;
+    case "czcancel": closeModal(); st.target = id; if (id === "mostrador") { confirmBox("Vaciar mostrador", "Se quitarán los productos del mostrador sin registrar venta.", "Vaciar", async () => { st.cart = []; st.cartQuote = null; closeModal(); renderAll(); }, true); } else { const e = document.createElement("button"); e.dataset.act = "canceltab"; document.body.appendChild(e); e.click(); e.remove(); } break;
+    case "fiadonew": closeModal(); fiadoModal(id); break;
+    case "fiadook": saveFiado(id); break;
+    case "fiadocobrar": fiadoPayModal(id); break;
+    case "fiadopm": fp.method = id; fiadoPayDraw(); break;
+    case "fiadopayok": saveFiadoPago(); break;
     case "backup": backupAll(e.target.closest("button")); break;
     case "impick": importPick(); break;
     case "fbout": confirmBox("Cerrar sesión", "Tendrás que entrar de nuevo con Google en este equipo.", "Cerrar sesión", () => firebase.auth().signOut().then(() => location.reload())); break;
@@ -2912,7 +3062,7 @@ document.addEventListener("click", async e => {
     case "voidsale": {
       const s = st.sales.find(x => x.id === id);
       confirmBox("Anular venta", `Se eliminará la venta de ${esc(s ? s.label : "")} por ${fmt(s ? s.total : 0)}. Esto no se puede deshacer.`, "Anular", async () => {
-        try { await Store.del("sales/" + id); if (s) logReg("anulacion", { ref: id, label: s.label || "", total: s.total || 0, cash: s.cash || 0, transfer: s.transfer || 0, vendio: s.socio || s.by || "", horaVenta: s.ts || s.at || null, detalle: resumenItems(s.items) }); if (s && s.inv) await applyStock(s.items || [], -1); st.sales = st.sales.filter(x => x.id !== id); closeModal(); renderAll(); toast("Venta anulada"); } catch (err) { writeErr(err); closeModal(); }
+        try { await Store.del("sales/" + id); if (s && s.fiado) { const f = fiados.find(x => x.id === s.fiado); if (f) { const u = Object.assign({}, f, { estado: "pendiente" }); delete u.pago; delete u.id; await Store.set("fiados/" + f.id, u); f.estado = "pendiente"; delete f.pago; } } if (s) logReg("anulacion", { ref: id, label: s.label || "", total: s.total || 0, cash: s.cash || 0, transfer: s.transfer || 0, vendio: s.socio || s.by || "", horaVenta: s.ts || s.at || null, detalle: resumenItems(s.items) }); if (s && s.inv) await applyStock(s.items || [], -1); st.sales = st.sales.filter(x => x.id !== id); closeModal(); renderAll(); toast("Venta anulada"); } catch (err) { writeErr(err); closeModal(); }
       }, true);
       break;
     }
@@ -2972,6 +3122,7 @@ async function start() {
   Store.watchDoc("config/gastos", (d, meta) => { st.gastos = d; gotFresh(meta); if (st.view === "historial" && !histBusy) renderHist(); if (st.view === "cierre") renderCierre(); }, subErr);
   Store.watchCol("stock", null, null, (docs, meta) => { const m = {}; for (const d of docs) { const { id, ...rest } = d; m[id] = rest; } st.stock = m; gotFresh(meta); renderAll(); }, subErr);
   Store.watchCol("items", null, null, (docs, meta) => { st.items = docs; gotFresh(meta); renderAll(); }, subErr);
+  Store.watchCol("fiados", null, null, docs => { fiados = docs; renderAll(); }, subErr);
   subTurno(); subSales(); subToday();
   if (!Store.db) st.turnoLoaded = true;
   if (!ME) whoModal(); else if (!Store.db && autoDay()) openDayModal();
