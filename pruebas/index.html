@@ -1507,6 +1507,7 @@ function renderInv() {
     <div class="kpi" style="grid-column:1/-1"><div class="kl">Valor del inventario (a precio de costo)</div><div class="kv num">${fmt(valor)}</div><div class="ks">${rotLoaded && rotDays ? `Ritmo de venta calculado con los últimos ${rotDays} días` : "El ritmo de venta se calcula con las ventas registradas"}</div></div>
     <button class="kpi" data-act="invf" data-id="bajo" style="text-align:left"><div class="kl">Por agotarse</div><div class="kv num">${nLow}</div></button>
     <button class="kpi" data-act="invf" data-id="sin" style="text-align:left"><div class="kl">Sin conteo</div><div class="kv num">${nSin}</div></button>
+    ${isSocio() && nLow ? `<button class="btn pri" data-act="pedido" style="grid-column:1/-1;padding:14px">🛒 Lista de pedido · ${nLow} producto${nLow === 1 ? "" : "s"} por comprar</button>` : ""}
     <button class="kpi" data-act="invf" data-id="margen" style="text-align:left;grid-column:1/-1"><div class="kl">Margen bajo (menos de 30%, cerveza por unidad menos de 40%)</div><div class="kv num">${nMarg}</div></button></div>
 `;
   $("#invchips").innerHTML = [["todos", "Todos"], ["bajo", "Por agotarse"], ["sin", "Sin conteo"], ["margen", "Margen bajo"]].map(([k, l]) => `<button class="cat ${f === k ? "on" : ""}" data-act="invf" data-id="${k}">${l}</button>`).join("") +
@@ -1572,6 +1573,148 @@ function entradaModal(pid) {
     s.addEventListener("input", res); s.focus();
   }
 }
+/* ---------- lista de pedido a proveedores (solo socios, con precios de compra) ---------- */
+const PEDIDO_DIAS = 8;
+let ped = null;
+async function costosCompra() {
+  let movs = [];
+  try {
+    if (Store.db) { const sn = await Store.db.collection("movs").get(); movs = sn.docs.map(d => d.data()); }
+    else movs = [...Store._c("movs").values()];
+  } catch (e) { console.error(e); }
+  const by = {};
+  for (const m of movs) if (m.type === "entrada" && m.c) (by[m.pid] = by[m.pid] || []).push(m);
+  for (const k in by) by[k].sort((a, b) => b.ts - a.ts);
+  return by;
+}
+const pedGrupo = p => p.cat === "Licor" && p.sub ? p.sub : p.cat;
+async function pedidoModal() {
+  if (!isSocio()) return;
+  openModal(hd("Lista de pedido", "Calculando…") + `<div class="empty">Calculando…</div>`);
+  const comp = await costosCompra();
+  const rows = [];
+  for (const p of st.catalog) {
+    const s = invStatus(p); if (!["agotado", "bajo"].includes(s.k)) continue;
+    const q = Math.max(0, s.q || 0), min = (st.stock[p.id] || {}).min || 0, perDay = s.perDay || 0;
+    let sug = Math.ceil(Math.max(perDay * PEDIDO_DIAS, min) - q); if (sug < 1) sug = 1;
+    const e = comp[p.id] || [], last = e[0] ? e[0].c : p.c, prev = e.find((x, i) => i > 0 && x.c !== last);
+    rows.push({ pid: p.id, n: p.n, g: pedGrupo(p), unit: invUnit(p), k: s.k, q, min, sem: Math.round(perDay * 7), sug, last, lastDay: e[0] ? e[0].day : null, prev: prev ? prev.c : null, prevDay: prev ? prev.day : null });
+  }
+  rows.sort((a, b) => a.g.localeCompare(b.g) || a.n.localeCompare(b.n));
+  ped = { rows, qty: Object.fromEntries(rows.map(r => [r.pid, r.sug])), at: Date.now() };
+  pedidoDraw();
+}
+const pedRows = () => ped.rows.filter(r => (ped.qty[r.pid] || 0) > 0);
+const pedTotal = () => pedRows().reduce((a, r) => a + r.last * ped.qty[r.pid], 0);
+const flecha = r => r.prev == null ? "" : r.last > r.prev ? `<span style="color:#ff8a8a;font-weight:700">↑ antes ${fmt(r.prev)}</span>` : `<span style="color:#7be0a5;font-weight:700">↓ antes ${fmt(r.prev)}</span>`;
+function pedidoDraw() {
+  if (!ped) return;
+  let h = "", g = null;
+  for (const r of ped.rows) {
+    if (r.g !== g) { g = r.g; h += `<h3 class="muted small" style="margin:14px 0 4px;letter-spacing:.06em">${esc(g.toUpperCase())}</h3>`; }
+    h += `<div class="li" style="align-items:center"><div class="a"><b>${esc(r.n)}</b>
+      <div class="muted small" style="display:block">${r.k === "agotado" ? '<span class="tag v">AGOTADO</span> ' : ""}Hay ${fq(r.q)}${r.min ? " · mín " + r.min : ""}${r.sem ? " · vende ~" + r.sem + "/sem" : ""}</div>
+      <div class="small" style="display:block;margin-top:2px">Compra <b class="num">${fmt(r.last)}</b> ${flecha(r)}</div></div>
+      <input class="pedq" data-id="${esc(r.pid)}" inputmode="numeric" value="${ped.qty[r.pid] || ""}" placeholder="0" style="width:64px;text-align:center;padding:8px"></div>`;
+  }
+  openModal(hd("Lista de pedido", `${ped.rows.length} productos agotados o bajos · para ${PEDIDO_DIAS} días`) + `
+    <div class="muted small" style="margin-bottom:6px">La cantidad sugerida cubre ${PEDIDO_DIAS} días de venta. Cámbiala o ponla en 0 para quitar el producto.</div>
+    ${ped.rows.length ? h : `<div class="empty">No hay productos agotados ni bajos 🎉</div>`}
+    <div class="total" style="margin-top:12px"><span class="muted">Total estimado (${pedRows().length} productos)</span><b class="num" id="pedTot">${fmt(pedTotal())}</b></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+      <button class="btn pri" data-act="pedimg">📷 Imagen</button><button class="btn pri" data-act="pedpdf">📄 PDF</button>
+      <button class="btn" data-act="pedwa">💬 Para el proveedor (sin precios)</button><button class="btn" data-act="pedxls">Excel</button></div>
+    <button class="btn block" data-act="close" style="margin-top:10px">Cerrar</button>`);
+  document.querySelectorAll(".pedq").forEach(i => i.addEventListener("input", () => {
+    ped.qty[i.dataset.id] = digits(i.value) || 0; const t = $("#pedTot"); if (t) t.textContent = fmt(pedTotal());
+  }));
+}
+function pedidoCanvas() {
+  const rows = pedRows(), groups = [...new Set(rows.map(r => r.g))];
+  const W = 1000, S = 2, rowH = 46, gh = 44;
+  const H = 230 + rows.length * rowH + groups.length * gh + 150;
+  const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext("2d"); g.scale(S, S);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, 130);
+  const logo = document.querySelector('img[alt="Líquidos Market"]');
+  if (logo && logo.naturalWidth) { const lh = 96, lw = logo.naturalWidth * lh / logo.naturalHeight; g.drawImage(logo, 30, 17, Math.min(lw, 340), lh); }
+  g.fillStyle = "#fff"; g.textAlign = "right";
+  g.font = "800 32px system-ui, sans-serif"; g.fillText("LISTA DE PEDIDO", W - 36, 60);
+  g.font = "400 16px system-ui, sans-serif"; g.fillStyle = "#bbb"; g.fillText(fechaHora(ped.at) + " · cubre " + PEDIDO_DIAS + " días de venta", W - 36, 94);
+  const cols = [40, 560, 640, 790, 960];
+  let y = 160;
+  g.fillStyle = "#111"; g.fillRect(30, y, W - 60, 40);
+  g.fillStyle = "#fff"; g.font = "700 14px system-ui, sans-serif";
+  ["Producto", "Hay", "Pedir", "Precio compra", "Subtotal"].forEach((h, i) => { g.textAlign = i === 0 ? "left" : "right"; g.fillText(h, i === 0 ? cols[0] + 6 : cols[i], y + 26); });
+  y += 40;
+  const fit = (t, w) => { if (g.measureText(t).width <= w) return t; while (t.length > 3 && g.measureText(t + "…").width > w) t = t.slice(0, -1); return t + "…"; };
+  let i = 0;
+  for (const gr of groups) {
+    g.fillStyle = "#e9eef7"; g.fillRect(30, y, W - 60, gh); g.fillStyle = "#1d3a6e"; g.textAlign = "left"; g.font = "800 15px system-ui, sans-serif"; g.fillText(gr.toUpperCase(), cols[0] + 6, y + 28); y += gh;
+    for (const r of rows.filter(x => x.g === gr)) {
+      if (i++ % 2) { g.fillStyle = "#f5f5f5"; g.fillRect(30, y, W - 60, rowH); }
+      g.textAlign = "left"; g.fillStyle = "#111"; g.font = "600 16px system-ui, sans-serif"; g.fillText(fit(r.n, 380), cols[0] + 6, y + 21);
+      g.font = "400 12px system-ui, sans-serif"; g.fillStyle = r.k === "agotado" ? "#c0392b" : "#777";
+      g.fillText((r.k === "agotado" ? "AGOTADO · " : "") + (r.sem ? "vende ~" + r.sem + "/semana" : "sin ventas recientes"), cols[0] + 6, y + 38);
+      g.textAlign = "right"; g.fillStyle = "#111"; g.font = "500 16px system-ui, sans-serif"; g.fillText(fq(r.q), cols[1], y + 28);
+      g.font = "800 18px system-ui, sans-serif"; g.fillText(String(ped.qty[r.pid]), cols[2], y + 28);
+      g.font = "600 16px system-ui, sans-serif"; g.fillText(fmt(r.last), cols[3], y + 22);
+      if (r.prev != null) { g.font = "700 12px system-ui, sans-serif"; g.fillStyle = r.last > r.prev ? "#c0392b" : "#1e8e4f"; g.fillText((r.last > r.prev ? "▲ antes " : "▼ antes ") + fmt(r.prev), cols[3], y + 39); }
+      g.fillStyle = "#111"; g.font = "700 16px system-ui, sans-serif"; g.fillText(fmt(r.last * ped.qty[r.pid]), cols[4], y + 28);
+      y += rowH;
+    }
+  }
+  g.fillStyle = "#000"; g.fillRect(30, y + 6, W - 60, 2); y += 46;
+  g.textAlign = "right"; g.font = "800 26px system-ui, sans-serif"; g.fillText("TOTAL ESTIMADO:  " + fmt(pedTotal()), cols[4], y);
+  y += 36; g.textAlign = "left"; g.font = "400 12px system-ui, sans-serif"; g.fillStyle = "#777";
+  g.fillText("Precio de compra: último costo registrado en las entradas de mercancía. ▲ subió / ▼ bajó frente a la compra anterior.", 40, y);
+  g.fillText("Documento interno para socios · " + NEGOCIO.email, 40, y + 18);
+  return cv;
+}
+let jspdfP = null;
+function loadJsPDF() {
+  if (window.jspdf) return Promise.resolve(window.jspdf);
+  if (!jspdfP) jspdfP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; s.onload = () => res(window.jspdf); s.onerror = () => { jspdfP = null; rej(new Error("sin conexión")); }; document.head.appendChild(s); });
+  return jspdfP;
+}
+async function pedidoImagen(pdf) {
+  if (!ped || !pedRows().length) { toast("La lista está vacía"); return; }
+  const cv = pedidoCanvas(), name = "Pedido-Liquidos-Market-" + st.today;
+  if (!pdf) { const blob = await new Promise(r => cv.toBlob(r, "image/png")); await saveBlob(blob, name + ".png", "Imagen de la lista descargada"); return; }
+  try {
+    const { jsPDF } = await loadJsPDF();
+    const doc = new jsPDF({ unit: "pt", format: "a4" }), pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), m = 24;
+    const scale = (pw - 2 * m) / cv.width, sliceH = Math.floor((ph - 2 * m) / scale);
+    for (let y = 0, pg = 0; y < cv.height; y += sliceH, pg++) {
+      const h = Math.min(sliceH, cv.height - y), c2 = document.createElement("canvas"); c2.width = cv.width; c2.height = h;
+      c2.getContext("2d").drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+      if (pg) doc.addPage();
+      doc.addImage(c2.toDataURL("image/jpeg", 0.92), "JPEG", m, m, pw - 2 * m, h * scale);
+    }
+    await saveBlob(doc.output("blob"), name + ".pdf", "PDF de la lista descargado");
+  } catch (e) { console.error(e); toast("No se pudo crear el PDF. Revisa la conexión"); }
+}
+async function pedidoTexto() {
+  const rows = pedRows(); if (!rows.length) { toast("La lista está vacía"); return; }
+  let t = `*Pedido Líquidos Market*\n${fechaCorta(ped.at)}\n`, g = null;
+  for (const r of rows) { if (r.g !== g) { g = r.g; t += `\n*${g}*\n`; } t += `• ${r.n} × ${ped.qty[r.pid]}\n`; }
+  try { await navigator.clipboard.writeText(t); toast("Pedido copiado (sin precios). Pégalo en WhatsApp"); }
+  catch (e) { openModal(hd("Pedido para el proveedor", "Mantén presionado para copiar") + `<textarea readonly style="min-height:300px">${esc(t)}</textarea><button class="btn block" data-act="pedido">Volver</button>`); }
+}
+async function pedidoExcel() {
+  const rows = pedRows(); if (!rows.length) { toast("La lista está vacía"); return; }
+  try {
+    const X = await loadXLSX(), wb = X.utils.book_new();
+    const data = [["Grupo", "Producto", "Estado", "Hay", "Mínimo", "Vende por semana", "Pedir", "Precio compra", "Fecha compra", "Precio anterior", "Fecha anterior", "Subtotal"]]
+      .concat(rows.map(r => [r.g, r.n, r.k, r.q, r.min || "", r.sem, ped.qty[r.pid], r.last, r.lastDay || "", r.prev ?? "", r.prevDay || "", r.last * ped.qty[r.pid]]));
+    data.push(["", "", "", "", "", "", "", "", "", "", "Total", pedTotal()]);
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(data), "Pedido");
+    const out = X.write(wb, { bookType: "xlsx", type: "array" });
+    await saveBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Pedido-Liquidos-Market-" + st.today + ".xlsx", "Excel descargado");
+  } catch (e) { console.error(e); toast("No se pudo crear el Excel"); }
+}
+
 /* ---------- salida de inventario (sin venta) ---------- */
 const SALIDA_MOT = ["Consumo personal", "Insumo michelada", "Cortesía", "Daño", "Vencido", "Cambio a proveedor"];
 function salidaModal(pid) {
@@ -3028,6 +3171,11 @@ document.addEventListener("click", async e => {
     case "entrada": entradaModal(id || null); break;
     case "entpick": entradaModal(id); break;
     case "salida": salidaModal(id || null); break;
+    case "pedido": pedidoModal(); break;
+    case "pedimg": pedidoImagen(false); break;
+    case "pedpdf": pedidoImagen(true); break;
+    case "pedwa": pedidoTexto(); break;
+    case "pedxls": pedidoExcel(); break;
     case "salmot": st._salMot = id; document.querySelectorAll("#sal_m button").forEach(b => b.classList.toggle("on", b.dataset.id === id)); break;
     case "salsave": saveSalida(id); break;
     case "entq": { const i = $("#ent_q"); i.value = digits(i.value) + Number(id); break; }
