@@ -234,6 +234,7 @@ textarea{width:100%;min-height:200px;background:var(--card2);color:var(--tx);bor
   </section>
 
   <!-- MIS PEDIDOS (apoyo) -->
+  <section class="view" id="v-domis"><div id="domis"></div></section>
   <section class="view" id="v-mios"><div id="mios"></div></section>
 
   <!-- HISTORIAL -->
@@ -279,6 +280,7 @@ textarea{width:100%;min-height:200px;background:var(--card2);color:var(--tx);bor
 <nav><div class="nin">
   <button data-nav="vender" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6M10 2v5l-3 4v10a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V11l-3-4V2"/><path d="M7 14h10"/></svg>Vender</button>
   <button data-nav="cuentas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1"/><path d="M6 10v10M18 10v10"/></svg><span>Cuentas<span id="navc"></span></span></button>
+  <button data-nav="domis" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M8.6 17h6.8l2.2-6H14"/><path d="M14 6h2.5l1.5 5"/><path d="M3 12h7l2.2 5"/></svg><span>Domis<span id="domc"></span></span></button>
   <button data-nav="mios" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="M9 12h6M9 16h4"/></svg>Mis pedidos</button>
   <button data-nav="cierre"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Cierre</button>
   <button data-nav="historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg>Historial</button>
@@ -487,7 +489,7 @@ function renderBar() {
   const units = sum(its, i => i.u || 1);
   bar.innerHTML = `<div class="bar-in" data-act="opensheet"><div><div class="bl">${esc(name)} · ${units} ${units === 1 ? "producto" : "productos"}</div><div class="bt num">${fmt(sum(its, i => i.p))}</div></div><button class="bbtn" data-act="opensheet">Ver y cobrar</button></div>`;
 }
-function renderNavCount() { $("#navc").innerHTML = st.tabs.length ? ` <span class="navcount">${st.tabs.length}</span>` : ""; }
+function renderNavCount() { $("#navc").innerHTML = st.tabs.length ? ` <span class="navcount">${st.tabs.length}</span>` : ""; const dn = webPed.filter(d => d.estado === "nuevo").length; const dc = $("#domc"); if (dc) dc.innerHTML = dn ? ` <span class="navcount">${dn}</span>` : ""; }
 
 /* ---------- render: cuentas ---------- */
 function renderCuentas() {
@@ -604,11 +606,13 @@ function renderAll() {
   if (st.view === "precios") renderPrecios();
   if (st.view === "inventario") renderInv();
   if (st.view === "mios") renderMios();
+  if (st.view === "domis") renderDomis();
   if (st.view === "cotizar") renderCotiz();
   if (st.view === "ajustes") renderAjustes();
   if (st.view === "historial" && !histBusy) renderHist();
   renderTurno();
   if (modalRefresh) modalRefresh();
+  webSchedule();
 }
 function renderTurno() {
   const s = st.turno && st.turno.socio;
@@ -622,6 +626,7 @@ function renderTurno() {
   $("#cajonBtn").style.display = soc && FB && prnUrl() ? "" : "none";
   document.querySelector('[data-nav="cotizar"]').style.display = soc && FEAT_COTIZ ? "" : "none";
   document.querySelector('[data-nav="mios"]').style.display = ME && !soc ? "" : "none";
+  document.querySelector('[data-nav="domis"]').style.display = canDomis() ? "" : "none";
 }
 
 /* ---------- modal ---------- */
@@ -2127,6 +2132,7 @@ function showView(v) {
   if (v === "cierre") loadMeta();
   if (v === "inventario") loadRot();
   if (v === "ajustes" && !isSocio()) { showView("vender"); return; }
+  if (v === "domis" && !canDomis()) { showView("vender"); return; }
   if (v === "cotizar") { if (!isSocio() || !FEAT_COTIZ) { showView("vender"); return; } watchCotiz(); }
   document.querySelectorAll(".view").forEach(el => el.classList.toggle("on", el.id === "v-" + v));
   document.querySelectorAll("nav button, #cfgBtn").forEach(b => b.classList.toggle("on", b.dataset.nav === v));
@@ -2261,7 +2267,7 @@ function impresoraBox() {
 
 
 /* ---------- respaldo completo ---------- */
-const BACKUP_COLS = ["catalog", "config", "stock", "movs", "sales", "dias", "turnos", "tabs", "items", "cotiz", "registro", "fiados"];
+const BACKUP_COLS = ["catalog", "config", "stock", "movs", "sales", "dias", "turnos", "tabs", "items", "cotiz", "registro", "fiados", "web", "webpedidos"];
 async function readAll(col) {
   if (Store.db) { const sn = await Store.db.collection(col).get(); const o = {}; for (const d of sn.docs) o[d.id] = d.data(); return o; }
   const o = {}; for (const [id, d] of Store._c(col)) o[id] = d; return o;
@@ -2534,6 +2540,195 @@ function toolsHtml() {
   if (ENV === "pruebas" && !FB) h += `<div class="box"><h3>Impresora (prueba en Claude)</h3><div class="li"><div class="a"><span class="muted small">Prueba si la app puede imprimir desde este computador.</span></div><button class="linkbtn" data-act="printtest">Probar impresora</button></div></div>`;
   return h;
 }
+
+/* ---------- DOMICILIOS: página pública de pedidos ---------- */
+// La app publica en web/catalogo lo que hay disponible (sin cantidades ni costos). Los clientes piden desde
+// /pedidos/ y el pedido llega a webpedidos. Al confirmarlo se vuelve una cuenta normal "🛵 Nombre #1234" y se cobra en Cuentas.
+const WEB_URL = "https://liquidosmarket161016-pixel.github.io/Liquidos-market/" + (ENV === "prod" ? "" : "pruebas/") + "pedidos/";
+const WEB_CFG_DEF = { abierta: true, wa: "", pago: "", zona: "Ciudad Meléndez y alrededores", minimo: 0, ocultas: ["Varios"] };
+let webCat = null, webCatLoaded = false, webPed = [], webPedLoaded = false, webSeen = new Set(), webPubT = null, webPubBusy = false;
+const canDomis = () => !!ME && canCaja() && !isDemo();
+const webCfg = () => Object.assign({}, WEB_CFG_DEF, (webCat && webCat.cfg) || {});
+function webSnapshot(cfg) {
+  const oc = new Set(cfg.ocultas || []), out = [];
+  for (const p of st.catalog) {
+    if (!p || !p.p || p.ver || p.web === false || oc.has(p.cat)) continue;
+    const s = st.stock[p.id], q = s && s.q != null ? s.q : null;
+    const mainOk = q === null || q >= 1;
+    const altOk = !!(p.alt && p.alt.p && p.alt.l && (q === null || q >= stockK(p, p.alt.l)));
+    if (!mainOk && !altOk) continue;
+    const x = { id: p.id, n: p.n, cat: p.cat, p: p.p };
+    if (p.sub) x.sub = p.sub; if (p.ml) x.ml = p.ml;
+    if (!mainOk) x.av = false;
+    if (altOk) x.a = { l: p.alt.l, p: p.alt.p };
+    out.push(x);
+  }
+  const ci = c => { const i = TABS.indexOf(c); return i < 0 ? 99 : i; }, si = s => { const i = SUBS.indexOf(s); return i < 0 ? 99 : i; };
+  return out.sort((a, b) => ci(a.cat) - ci(b.cat) || si(a.sub) - si(b.sub) || a.n.localeCompare(b.n, "es"));
+}
+function webSchedule() {
+  if (!canDomis() || !webCatLoaded || !st.catalog.length || (FB && !st.confirmed)) return;
+  clearTimeout(webPubT); webPubT = setTimeout(() => webPublish(), 4000);
+}
+async function webPublish(cfg) {
+  if (webPubBusy) return; webPubBusy = true;
+  try {
+    cfg = cfg || webCfg();
+    const productos = webSnapshot(cfg);
+    const same = webCat && JSON.stringify(webCat.productos || []) === JSON.stringify(productos) && JSON.stringify(webCat.cfg || {}) === JSON.stringify(cfg);
+    if (same) return;
+    const doc = { productos, cfg, ts: Date.now(), by: ME || "" };
+    await Store.set("web/catalogo", doc); webCat = doc;
+  } catch (e) { console.error("publicar catálogo", e); }
+  finally { webPubBusy = false; }
+}
+function subWeb() {
+  Store.watchDoc("web/catalogo", (d, meta) => { webCat = d; if (!meta || !meta.fromCache) webCatLoaded = true; if (st.view === "domis") renderDomis(); webSchedule(); }, e => console.error(e));
+  Store.watchCol("webpedidos", "abierto", true, (docs, meta) => {
+    const nuevos = docs.filter(d => d.estado === "nuevo" && !webSeen.has(d.id));
+    docs.forEach(d => webSeen.add(d.id));
+    webPed = docs.sort((a, b) => b.ts - a.ts);
+    if (webPedLoaded && nuevos.length && canDomis()) avisoPedido(nuevos[0]);
+    if (!meta || !meta.fromCache) webPedLoaded = true;
+    renderNavCount(); if (st.view === "domis") renderDomis();
+  }, e => console.error(e));
+}
+function avisoPedido(d) {
+  toast(`🛵 Nuevo domicilio #${d.cod} · ${d.nombre} · ${fmt(d.total)}`);
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+  try {
+    const C = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.2, 0.4].forEach((t, i) => { const o = C.createOscillator(), g = C.createGain(); o.frequency.value = i === 2 ? 1175 : 880; o.connect(g); g.connect(C.destination);
+      g.gain.setValueAtTime(0.0001, C.currentTime + t); g.gain.exponentialRampToValueAtTime(0.35, C.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, C.currentTime + t + 0.17);
+      o.start(C.currentTime + t); o.stop(C.currentTime + t + 0.18); });
+  } catch (e) {}
+}
+const DOM_EST = { nuevo: "🟡 Nuevo · por confirmar", confirmado: "🟢 Confirmado · alistando", enviado: "🛵 En camino" };
+function domPrecio(it) {
+  const pr = st.catalog.find(p => p.id === it.id); if (!pr) return null;
+  return it.a ? (pr.alt && pr.alt.p) || null : pr.p;
+}
+function domTotalActual(d) { let t = 0; for (const it of d.items || []) { const p = domPrecio(it); if (p == null) return null; t += p * it.q; } return t; }
+function webShareText() { const c = webCfg(); return `🛵 *Líquidos Market a domicilio*\nMira lo que tenemos disponible, con precios, y arma tu pedido aquí 👇\n${WEB_URL}\n\nDomicilio gratis en ${c.zona}.`; }
+async function webCopy() { try { await navigator.clipboard.writeText(webShareText()); toast("Mensaje con el link copiado. Pégalo en WhatsApp."); } catch (e) { prompt("Copia este mensaje:", webShareText()); } }
+async function webShare() { const t = webShareText(); if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e && e.name === "AbortError") return; } } window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); }
+function renderDomis() {
+  const el = $("#domis"); if (!el) return;
+  const c = webCfg(), np = webCat && webCat.productos ? webCat.productos.length : 0;
+  let h = `<div class="sec"><div class="h1">Domicilios</div><div class="muted small">Pedidos que hacen los clientes desde la página de pedidos</div></div><div>`;
+  h += `<div class="box" style="padding-bottom:12px"><h3>Link para clientes</h3><div class="muted small" style="padding:2px 0 10px">Cuando alguien pregunte por WhatsApp, mándale este link: ve lo disponible con precio y arma su pedido.<br><span class="num">${esc(WEB_URL)}</span></div>
+    <div class="row"><button class="btn" data-act="domcopy">Copiar mensaje</button><button class="btn pri" data-act="domshare">Compartir</button></div>
+    <div class="muted small" style="padding-top:10px">${c.abierta === false ? "⛔ <b>No se están recibiendo pedidos</b> (la página dice que está cerrada)." : "✅ Recibiendo pedidos"} · ${np} productos publicados${webCat && webCat.ts ? " · actualizado " + hora(webCat.ts) : ""}${!c.wa ? '<br>⚠️ Falta el número de WhatsApp que recibe los pedidos.' : ""}${!c.pago ? '<br>⚠️ Faltan los datos para transferir.' : ""}</div>
+    ${isDueno() ? `<button class="linkbtn" data-act="domcfg" style="margin-top:8px">Ajustes de la página</button>` : ""}</div>`;
+  if (!webPed.length) h += `<div class="empty" style="padding:30px 10px">🛵 <b>No hay domicilios pendientes.</b><br><span class="muted small">Cuando un cliente haga un pedido desde la página, aparece aquí con sonido.</span></div>`;
+  for (const d of webPed) {
+    const tAct = domTotalActual(d), cambio = tAct === null || tAct !== d.total;
+    const tab = d.tab && st.tabs.find(t => t.id === d.tab);
+    h += `<div class="box" style="padding:12px 14px;${d.estado === "nuevo" ? "border-color:#fff" : ""}">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b style="font-size:16px">#${esc(d.cod)} · ${esc(d.nombre)}</b><b class="num" style="font-size:16px">${fmt(d.total)}</b></div>
+      <div class="muted small" style="margin:3px 0 8px">${hora(d.ts)} · ${DOM_EST[d.estado] || esc(d.estado)}</div>
+      <div class="small" style="margin-bottom:6px">${d.pago === "transferencia" ? `💳 <b>Transferencia</b> · ${d.comp ? "envió comprobante" : "sin comprobante"}` : "💵 <b>Paga al recibir</b>"}</div>
+      <div class="small">🏠 ${esc(d.dir)}${d.indic ? `<br>📝 ${esc(d.indic)}` : ""}<br>📱 ${esc(d.tel)}</div>
+      <div style="margin:10px 0;border-top:1px solid var(--line);padding-top:8px">${(d.items || []).map(it => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span>${it.q} × ${esc(it.n)}${it.v ? ` <span class="muted">· ${esc(it.v)}</span>` : ""}</span><span class="num">${fmt(it.p * it.q)}</span></div>`).join("")}</div>
+      ${cambio ? `<div class="note" style="margin:6px 0">⚠️ ${tAct === null ? "Un producto del pedido ya no está en el catálogo." : `Los precios cambiaron desde que pidió: hoy suma <b>${fmt(tAct)}</b>. La cuenta se arma con los precios de hoy.`}</div>` : ""}
+      ${tab ? `<div class="note" style="margin:6px 0">Está en Cuentas como <b>${esc(tab.name)}</b>. Cóbrala ahí${d.pago === "transferencia" ? " con <b>Transferencia</b>" : ""}. <button class="linkbtn" data-act="domcuenta" data-id="${esc(tab.id)}">Abrir cuenta</button></div>` : ""}
+      <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+        ${d.comp ? `<button class="btn" data-act="domcomp" data-id="${esc(d.id)}">Ver comprobante</button>` : ""}
+        <button class="btn" data-act="domwa" data-id="${esc(d.id)}">WhatsApp</button>
+        ${d.ubic ? `<a class="btn" href="${esc(d.ubic)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Mapa</a>` : ""}
+      </div>
+      <div class="row" style="gap:8px;margin-top:8px">
+        ${d.estado === "nuevo" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Rechazar</button><button class="btn pri" data-act="domconf" data-id="${esc(d.id)}">Confirmar pedido</button>` : ""}
+        ${d.estado === "confirmado" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Cancelar</button><button class="btn pri" data-act="domenv" data-id="${esc(d.id)}">Salió a entregar</button>` : ""}
+        ${d.estado === "enviado" ? `<button class="btn pri" data-act="domentr" data-id="${esc(d.id)}">Entregado</button>` : ""}
+      </div></div>`;
+  }
+  el.innerHTML = h + `</div>`;
+}
+function waCliente(d, msg) { const n = String(d.tel || "").replace(/\D/g, ""); return `https://wa.me/${n.length === 10 ? "57" + n : n}?text=${encodeURIComponent(msg)}`; }
+function domWa(id) { const d = webPed.find(x => x.id === id); if (d) window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, te escribimos de Líquidos Market por tu pedido #${d.cod}.`), "_blank"); }
+function domComp(id) {
+  const d = webPed.find(x => x.id === id); if (!d || !d.comp) return;
+  openModal(hd("Comprobante #" + esc(d.cod), `${esc(d.nombre)} · pedido por ${fmt(d.total)}`) + `<img src="${d.comp}" alt="Comprobante" style="width:100%;border-radius:12px;display:block"><p class="muted small" style="margin:10px 0">Revisa en la app del banco o Nequi que la plata sí llegó antes de despachar.</p><button class="btn block" data-act="close">Listo</button>`);
+}
+async function domGuardar(d, cambios) { const { id, ...rest } = d; await Store.set("webpedidos/" + id, Object.assign({}, rest, cambios)); }
+async function domConfirmar(id) {
+  const d = webPed.find(x => x.id === id); if (!d || d.estado !== "nuevo") return;
+  if (diaCerrado()) { avisoDiaCerrado(); return; }
+  const faltan = (d.items || []).filter(it => domPrecio(it) == null);
+  if (faltan.length) { toast("Hay productos que ya no están en el catálogo. Escríbele al cliente o recházalo."); return; }
+  const tabId = "d-" + id, now = Date.now();
+  try {
+    if (!st.tabs.find(t => t.id === tabId)) {
+      const tdoc = { name: `🛵 ${d.nombre.split(" ")[0]} #${d.cod}`, kind: "domi", openedAt: now, by: ME || "", domi: id };
+      await Store.set("tabs/" + tabId, tdoc); st.tabs.push(Object.assign({ id: tabId }, tdoc));
+      for (const it of d.items) {
+        const pr = st.catalog.find(p => p.id === it.id), a = it.a && pr.alt;
+        const base = a ? { pid: pr.id, n: pr.n, v: a.l, u: a.u || 1, p: a.p, c: a.c || 0 } : { pid: pr.id, n: pr.n, v: pr.ml || "", u: 1, p: pr.p, c: pr.c || 0 };
+        for (let k = 0; k < it.q; k++) { const iid = Store.newId(), doc = Object.assign({}, base, { by: ME || "", at: now, tab: tabId }); await Store.set("items/" + iid, doc); st.items.push(Object.assign({ id: iid }, doc)); }
+      }
+    }
+    await domGuardar(d, { estado: "confirmado", tab: tabId, confAt: now, confBy: ME || "" });
+    renderAll(); toast("Confirmado. Ya está en Cuentas.");
+    const msg = `Hola ${d.nombre.split(" ")[0]} 👋 Confirmamos tu pedido *#${d.cod}* de Líquidos Market por *${fmt(domTotalActual(d))}*.\n${d.pago === "transferencia" ? "Recibimos tu comprobante, ya lo estamos alistando." : "Ten listo el pago para cuando llegue el domiciliario."}\nTe avisamos cuando salga 🛵`;
+    window.open(waCliente(d, msg), "_blank");
+  } catch (e) { writeErr(e); }
+}
+function domRechazarModal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const ms = ["Se agotó un producto", "Fuera de la zona de cobertura", "El pago no llegó", "Ya cerramos", "El cliente canceló"];
+  openModal(hd(d.estado === "nuevo" ? "Rechazar pedido #" + esc(d.cod) : "Cancelar pedido #" + esc(d.cod), "Elige el motivo. Se le avisa al cliente por WhatsApp.") +
+    `<div class="opts" style="grid-template-columns:1fr">${ms.map(m => `<button data-act="domrechok" data-id="${esc(id)}" data-m="${esc(m)}">${esc(m)}</button>`).join("")}</div>${d.tab ? '<p class="muted small" style="margin-top:10px">La cuenta de este domicilio se borra (si todavía no se ha cobrado).</p>' : ""}`);
+}
+async function domRechazar(id, motivo) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  try {
+    if (d.tab && st.tabs.find(t => t.id === d.tab)) {
+      const its = st.items.filter(i => i.tab === d.tab);
+      if (its.length) logReg("cuenta", { label: `Domicilio #${d.cod} ${d.nombre}`, total: sum(its, i => i.p), detalle: "Cancelado: " + motivo });
+      for (const i of its) await Store.del("items/" + i.id);
+      await Store.del("tabs/" + d.tab);
+      st.items = st.items.filter(i => i.tab !== d.tab); st.tabs = st.tabs.filter(t => t.id !== d.tab);
+      if (st.target === d.tab) st.target = "mostrador";
+    }
+    await domGuardar(d, { estado: "rechazado", abierto: false, motivo, finAt: Date.now(), finBy: ME || "" });
+    closeModal(); renderAll();
+    window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, qué pena 🙏 No podemos despachar tu pedido #${d.cod}: ${motivo.toLowerCase()}.${d.pago === "transferencia" && d.comp ? " Si ya transferiste, te devolvemos el dinero; respóndenos este mensaje." : ""}`), "_blank");
+  } catch (e) { writeErr(e); }
+}
+async function domEstado(id, est) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  try {
+    if (est === "enviado") {
+      await domGuardar(d, { estado: "enviado", envAt: Date.now(), envBy: ME || "" });
+      window.open(waCliente(d, `¡Tu pedido #${d.cod} ya va en camino! 🛵`), "_blank");
+    } else {
+      const abierta = d.tab && st.tabs.find(t => t.id === d.tab);
+      await domGuardar(d, { estado: "entregado", abierto: false, finAt: Date.now(), finBy: ME || "" });
+      toast(abierta ? "Entregado. Falta cobrar la cuenta en Cuentas." : "Entregado ✓");
+    }
+    renderAll();
+  } catch (e) { writeErr(e); }
+}
+function webCfgModal() {
+  if (!isDueno()) return;
+  const c = webCfg();
+  openModal(hd("Página de pedidos", "Lo que ve el cliente. Los productos y precios se toman solos del inventario.") +
+    `<label class="li" style="cursor:pointer"><div class="a"><b>Recibir pedidos</b><span class="muted small">Si lo apagas, la página dice que en este momento no hay servicio.</span></div><input type="checkbox" id="wAb" ${c.abierta !== false ? "checked" : ""} style="width:22px;height:22px"></label>
+     <div class="field"><label>WhatsApp que recibe los pedidos</label><input id="wWa" inputmode="numeric" value="${esc(c.wa)}" placeholder="300 123 4567"></div>
+     <div class="field"><label>Datos para transferir (los ve el cliente)</label><textarea id="wPago" rows="4" placeholder="Nequi: 300 123 4567 · a nombre de …&#10;Bancolombia ahorros: …">${esc(c.pago)}</textarea></div>
+     <div class="field"><label>Zona de domicilio gratis</label><input id="wZona" value="${esc(c.zona)}"></div>
+     <div class="field"><label>Pedido mínimo (0 = sin mínimo)</label><input id="wMin" inputmode="numeric" value="${c.minimo || 0}"></div>
+     <div class="field"><label>Categorías que NO se muestran</label>${TABS.map(t => `<label class="li" style="cursor:pointer;padding:8px 0"><span>${esc(t)}</span><input type="checkbox" class="wOc" value="${esc(t)}" ${(c.ocultas || []).includes(t) ? "checked" : ""} style="width:20px;height:20px"></label>`).join("")}</div>
+     <p class="muted small">Solo se muestran productos con existencias. Los agotados y los marcados "verificar precio" no aparecen.</p>
+     <div class="row" style="margin-top:12px"><button class="btn" data-act="close">Volver</button><button class="btn pri" data-act="domcfgok">Guardar</button></div>`);
+}
+async function webCfgSave() {
+  const cfg = { abierta: $("#wAb").checked, wa: $("#wWa").value.replace(/\D/g, ""), pago: $("#wPago").value.trim().slice(0, 400), zona: $("#wZona").value.trim().slice(0, 80) || WEB_CFG_DEF.zona, minimo: digits($("#wMin").value), ocultas: [...document.querySelectorAll(".wOc:checked")].map(x => x.value) };
+  if (cfg.wa && cfg.wa.length < 10) { toast("El WhatsApp debe tener 10 dígitos"); return; }
+  webPubBusy = false; await webPublish(cfg); closeModal(); renderAll(); toast("Página de pedidos actualizada");
+}
+
 function renderAjustes() {
   const el = $("#ajustes"); if (!el) return;
   let h = importBox() + impresoraBox() + camaraBox() + toolsHtml() + accesosBox();
@@ -3074,6 +3269,18 @@ document.addEventListener("click", async e => {
   if (!ME && !["setme", "pinok", "pinset", "me", "close"].includes(a)) { whoModal(); return; }
   switch (a) {
     case "close": closeModal(); break;
+    case "domconf": domConfirmar(id); break;
+    case "domrech": domRechazarModal(id); break;
+    case "domrechok": domRechazar(id, el.dataset.m); break;
+    case "domenv": domEstado(id, "enviado"); break;
+    case "domentr": domEstado(id, "entregado"); break;
+    case "domcomp": domComp(id); break;
+    case "domwa": domWa(id); break;
+    case "domcopy": webCopy(); break;
+    case "domshare": webShare(); break;
+    case "domcfg": webCfgModal(); break;
+    case "domcfgok": webCfgSave(); break;
+    case "domcuenta": selectTarget(id); showView("vender"); break;
     case "turno": turnoModal(); break;
     case "me": whoModal(); break;
     case "mycaja": openDayModal(); break;
@@ -3271,6 +3478,7 @@ async function start() {
   Store.watchCol("stock", null, null, (docs, meta) => { const m = {}; for (const d of docs) { const { id, ...rest } = d; m[id] = rest; } st.stock = m; gotFresh(meta); renderAll(); }, subErr);
   Store.watchCol("items", null, null, (docs, meta) => { st.items = docs; gotFresh(meta); renderAll(); }, subErr);
   Store.watchCol("fiados", null, null, docs => { fiados = docs; renderAll(); }, subErr);
+  subWeb();
   subTurno(); subSales(); subToday();
   if (!Store.db) st.turnoLoaded = true;
   if (!ME) whoModal(); else if (!Store.db && autoDay()) openDayModal();

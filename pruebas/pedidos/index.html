@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Líquidos Market · Pide a domicilio</title>
+<meta name="description" content="Mira lo que hay disponible, con precios, y arma tu pedido. Domicilio gratis en Ciudad Meléndez y alrededores.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="🛵 Líquidos Market · Haz tu pedido aquí">
+<meta property="og:description" content="Productos disponibles con precio. Arma tu pedido en un minuto. Domicilio gratis en Ciudad Meléndez y alrededores.">
+<meta property="og:image" content="https://liquidosmarket161016-pixel.github.io/Liquidos-market/icons/og-pedidos.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" sizes="64x64" href="/Liquidos-market/icons/icon-64.png?v=2">
+<link rel="apple-touch-icon" href="/Liquidos-market/icons/icon-180.png?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0a0a;--card:#151515;--card2:#1e1e1e;--line:#2a2a2a;--line2:#3a3a3a;--tx:#f4f4f4;--mut:#9b9b9b;--mut2:#6d6d6d;--ok:#3ddc84;--warn:#ffcc4d;--r:16px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--tx);font-family:Montserrat,system-ui,sans-serif;font-size:15px}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--mut)}.small{font-size:12.5px}
+.wrap{max-width:640px;margin:0 auto;padding-bottom:110px}
+header{padding:18px 16px 6px;text-align:center}
+header img{height:58px;display:block;margin:0 auto}
+.hero{margin:14px 14px 4px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(135deg,#161616,#0d0d0d);display:flex;gap:12px;align-items:center}
+.hero .ic{font-size:28px}
+.hero b{display:block;font-size:15px}
+.hero span{font-size:12.5px;color:var(--mut)}
+.sticky{position:sticky;top:0;z-index:5;background:rgba(10,10,10,.96);backdrop-filter:blur(8px);padding:10px 0 6px;border-bottom:1px solid var(--line)}
+.search{margin:0 14px;position:relative}
+.search input{width:100%;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:12px 14px 12px 40px;font-size:15px;outline:none}
+.search input:focus{border-color:#fff}
+.search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mut)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 14px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:8px 14px;border:1px solid var(--line2);border-radius:999px;font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
+.chip.on{background:#fff;color:#000;border-color:#fff}
+.sec{padding:16px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut2)}
+.list{padding:0 14px}
+.prod{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.prod.sel{border-color:#fff}
+.prod .a{flex:1;min-width:0}
+.prod .n{font-weight:600;line-height:1.25}
+.prod .v{font-size:12px;color:var(--mut);margin-top:2px}
+.prod .p{font-weight:700;margin-top:4px}
+.step{display:flex;align-items:center;gap:2px;flex:none}
+.step button{width:38px;height:38px;border-radius:12px;border:1px solid var(--line2);font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.step .q{min-width:26px;text-align:center;font-weight:700}
+.add{padding:9px 16px;border-radius:12px;background:#fff;color:#000;font-weight:700;font-size:14px;flex:none}
+.empty{padding:50px 24px;text-align:center;color:var(--mut)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000 30%)}
+.bar button{max-width:612px;margin:0 auto;width:100%;display:flex;align-items:center;justify-content:space-between;background:#fff;color:#000;border-radius:16px;padding:15px 18px;font-weight:700;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.bar .cnt{background:#000;color:#fff;border-radius:999px;padding:3px 10px;font-size:13px;margin-right:10px}
+.ov{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.7);display:none;align-items:flex-end;justify-content:center}
+.ov.show{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:94vh;overflow-y:auto;border-radius:22px 22px 0 0;border-top:1px solid var(--line2);padding:6px 16px calc(24px + env(safe-area-inset-bottom))}
+.grab{width:42px;height:5px;border-radius:9px;background:var(--line2);margin:8px auto 10px}
+.hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.h1{font-size:19px;font-weight:800}
+.x{width:38px;height:38px;border-radius:12px;border:1px solid var(--line2);font-size:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:10px 0}
+.line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border:0}
+.tot{display:flex;justify-content:space-between;align-items:baseline;padding:10px 2px 0;font-weight:800;font-size:18px}
+.field{margin:12px 0}
+.field>label:not(.btn){display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.field input,.field textarea{width:100%;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:12px 13px;font-size:15px;outline:none}
+.field input:focus,.field textarea:focus{border-color:#fff}
+.field.err input,.field.err textarea{border-color:#ff6b6b}
+.field .e{color:#ff8a8a;font-size:12.5px;margin-top:5px;display:none}
+.field.err .e{display:block}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two .field{margin:0}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border:1px solid var(--line2);border-radius:14px;margin:8px 0;text-align:left;width:100%}
+.opt.on{border-color:#fff;background:var(--card2)}
+.opt .rd{width:20px;height:20px;border-radius:50%;border:2px solid var(--mut);flex:none;margin-top:1px}
+.opt.on .rd{border:6px solid #fff}
+.opt b{display:block}
+.tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:6px;background:var(--ok);color:#000;margin-left:6px;vertical-align:middle}
+.pay{white-space:pre-wrap;font-size:14px;line-height:1.5}
+.btn{display:block;width:100%;padding:15px;border-radius:14px;border:1px solid var(--line2);font-weight:700;font-size:15px;text-align:center;text-decoration:none;color:var(--tx)}
+.btn.pri{background:#fff;color:#000;border-color:#fff}
+.btn.wa{background:#25d366;color:#000;border-color:#25d366}
+.btn:disabled{opacity:.5}
+.btn+.btn{margin-top:10px}
+.locbtn{display:flex;align-items:center;gap:8px;justify-content:center}
+.ok{color:var(--ok);font-weight:600}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:13.5px}
+.chk input{width:20px;height:20px;accent-color:#fff;flex:none;margin-top:1px}
+.thumb{max-width:100%;max-height:200px;border-radius:12px;display:block;margin-top:8px}
+.legal{padding:26px 20px 10px;text-align:center;font-size:11px;color:var(--mut2);line-height:1.5}
+.done{text-align:center;padding:16px 4px}
+.done .big{font-size:54px}
+.done .code{font-size:28px;font-weight:800;letter-spacing:.06em;margin:6px 0}
+#toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%) translateY(20px);background:#fff;color:#000;padding:11px 18px;border-radius:12px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:40;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.closed{margin:20px 14px;padding:22px;border:1px solid var(--line2);border-radius:var(--r);text-align:center}
+.sk{height:68px;border-radius:14px;background:linear-gradient(90deg,#141414,#1c1c1c,#141414);background-size:200% 100%;animation:sk 1.2s infinite;margin:0 14px 8px}
+@keyframes sk{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="/Liquidos-market/icons/logo-lm.jpg" alt="Líquidos Market"></header>
+  <div class="hero"><div class="ic">🛵</div><div><b>Domicilio gratis</b><span id="zona">Ciudad Meléndez y alrededores</span></div></div>
+  <div id="app"><div style="height:16px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+  <div class="legal">Prohibido el expendio de bebidas embriagantes a menores de edad. El exceso de alcohol es perjudicial para la salud.<br>Ley 124 de 1994 · Ley 30 de 1986</div>
+</div>
+<div class="bar" id="bar" style="display:none"><button id="barBtn"><span><span class="cnt num" id="barCnt">0</span>Ver mi pedido</span><span class="num" id="barTot">$0</span></button></div>
+<div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
+<div id="toast"></div>
+
+<script>
+const FB = {"apiKey": "AIzaSyDOBjZcsu7wKxEyDfJ7wruyuFi4caiq3O8", "authDomain": "liquidos-market.firebaseapp.com", "projectId": "liquidos-market", "storageBucket": "liquidos-market.firebasestorage.app", "messagingSenderId": "112204862878", "appId": "1:112204862878:web:7c3682bbd556e0e5e8728f"};
+const PFX = /\/pruebas\//.test(location.pathname) ? "pr_" : "";
+const LS = "lm_pedido_cliente";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => "$" + Math.round(Number(n) || 0).toLocaleString("es-CO");
+const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+let toastT;
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 1900); }
+
+const S = { cat: null, q: "", prods: [], cfg: {}, cart: {}, pago: "transferencia", comp: null, ubic: "", sending: false };
+const keyOf = (id, alt) => id + (alt ? "|a" : "");
+function lineOf(k) {
+  const [id, a] = k.split("|"), p = S.prods.find(x => x.id === id); if (!p) return null;
+  const alt = a && p.a;
+  return { k, id, n: p.n, v: alt ? p.a.l : (p.ml || ""), p: alt ? p.a.p : p.p, q: S.cart[k] };
+}
+const lines = () => Object.keys(S.cart).filter(k => S.cart[k] > 0).map(lineOf).filter(Boolean);
+const total = () => lines().reduce((s, l) => s + l.p * l.q, 0);
+
+function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
+let db = null;
+async function start() {
+  try { const c = JSON.parse(localStorage.getItem(LS) || "{}"); S.cliente = c; } catch (e) { S.cliente = {}; }
+  try {
+    const base = "https://www.gstatic.com/firebasejs/10.14.1/";
+    if (!window.firebase) { await loadScript(base + "firebase-app-compat.js"); await loadScript(base + "firebase-firestore-compat.js"); }
+    firebase.initializeApp(FB);
+    db = firebase.firestore();
+    const d = await db.collection(PFX + "web").doc("catalogo").get();
+    if (!d.exists) throw new Error("sin catálogo");
+    const x = d.data();
+    S.prods = x.productos || []; S.cfg = x.cfg || {};
+    S.cats = [...new Set(S.prods.map(p => p.cat))];
+    if (S.cfg.zona) $("#zona").textContent = S.cfg.zona;
+    try { const c = JSON.parse(sessionStorage.getItem("lm_cart") || "{}"); for (const k in c) if (lineOf(k)) S.cart[k] = c[k]; } catch (e) {}
+    render();
+  } catch (e) {
+    console.error(e);
+    $("#app").innerHTML = `<div class="closed"><b>No pudimos cargar el catálogo</b><p class="muted small" style="margin:8px 0 14px">Revisa tu conexión e inténtalo de nuevo.</p><button class="btn pri" onclick="location.reload()">Reintentar</button></div>`;
+  }
+}
+function waLink(text) { const n = String(S.cfg.wa || "").replace(/\D/g, ""); return `https://wa.me/${n.length === 10 ? "57" + n : n}?text=${encodeURIComponent(text)}`; }
+
+function render() {
+  if (S.cfg.abierta === false) {
+    $("#app").innerHTML = `<div class="closed"><div style="font-size:34px">🌙</div><b>En este momento no estamos recibiendo pedidos por aquí</b><p class="muted small" style="margin:8px 0 16px">${esc(S.cfg.msgCerrado || "Escríbenos por WhatsApp y te atendemos.")}</p>${S.cfg.wa ? `<a class="btn wa" href="${waLink("Hola, quiero hacer un pedido")}">Escribir por WhatsApp</a>` : ""}</div>`;
+    $("#bar").style.display = "none"; return;
+  }
+  if (!$("#plist")) {
+    $("#app").innerHTML = `<div class="sticky"><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Buscar: aguardiente, cerveza, hielo…" autocomplete="off"></div><div class="chips" id="chips"></div></div><div id="plist"></div>`;
+    $("#q").addEventListener("input", e => { S.q = e.target.value; renderList(); });
+  }
+  renderChips(); renderList(); renderBar();
+}
+function renderChips() {
+  const all = [["", "Todo"]].concat(S.cats.map(c => [c, c]));
+  $("#chips").innerHTML = all.map(([v, l]) => `<button class="chip ${(S.cat || "") === v ? "on" : ""}" data-cat="${esc(v)}">${esc(l)}</button>`).join("");
+}
+function rowHtml(p, alt) {
+  const k = keyOf(p.id, alt), q = S.cart[k] || 0;
+  const v = alt ? p.a.l : (p.ml || ""), pr = alt ? p.a.p : p.p;
+  return `<div class="prod ${q ? "sel" : ""}"><div class="a"><div class="n">${esc(p.n)}</div>${v ? `<div class="v">${esc(v)}</div>` : ""}<div class="p num">${fmt(pr)}</div></div>
+    ${q ? `<div class="step"><button data-m="${esc(k)}" aria-label="Quitar uno">−</button><span class="q num">${q}</span><button data-p="${esc(k)}" aria-label="Agregar uno">+</button></div>` : `<button class="add" data-p="${esc(k)}">Agregar</button>`}</div>`;
+}
+function renderList() {
+  const q = norm(S.q);
+  let list = S.prods.filter(p => (!q || norm(p.n + " " + (p.sub || "") + " " + p.cat).includes(q)) && (q || !S.cat || p.cat === S.cat));
+  if (!list.length) { $("#plist").innerHTML = `<div class="empty">${q ? "No encontramos eso. Prueba con otra palabra o pregúntanos por WhatsApp." : "No hay productos disponibles en esta categoría."}</div>`; return; }
+  const groups = {};
+  for (const p of list) { const g = p.cat === "Licor" && p.sub ? p.sub : p.cat; (groups[g] = groups[g] || []).push(p); }
+  let h = "";
+  for (const [g, ps] of Object.entries(groups)) {
+    h += `<div class="sec">${esc(g)}</div><div class="list">`;
+    for (const p of ps) { if (p.av !== false) h += rowHtml(p, false); if (p.a) h += rowHtml(p, true); }
+    h += `</div>`;
+  }
+  $("#plist").innerHTML = h;
+}
+function renderBar() {
+  const ls = lines(), n = ls.reduce((s, l) => s + l.q, 0);
+  $("#bar").style.display = n ? "" : "none";
+  $("#barCnt").textContent = n; $("#barTot").textContent = fmt(total());
+  try { sessionStorage.setItem("lm_cart", JSON.stringify(S.cart)); } catch (e) {}
+}
+function change(k, d) {
+  S.cart[k] = Math.max(0, Math.min(99, (S.cart[k] || 0) + d));
+  if (!S.cart[k]) delete S.cart[k];
+  renderList(); renderBar();
+  if ($("#ov").classList.contains("show")) { if (!lines().length) closeSheet(); else cartSheet(); }
+}
+
+/* ---------- hoja del pedido ---------- */
+function openSheet(h) { $("#sheet").innerHTML = `<div class="grab"></div>` + h; $("#ov").classList.add("show"); document.body.style.overflow = "hidden"; }
+function closeSheet() { $("#ov").classList.remove("show"); document.body.style.overflow = ""; }
+$("#ov").addEventListener("click", e => { if (e.target.id === "ov" && !S.sending) closeSheet(); });
+const hd = t => `<div class="hd"><div class="h1">${t}</div><button class="x" data-x="1" aria-label="Cerrar">✕</button></div>`;
+
+function cartSheet() {
+  const ls = lines(), c = S.cliente || {};
+  const keep = S.form || {};
+  const val = (k, d) => esc(keep[k] != null ? keep[k] : (c[k] || d || ""));
+  const min = Number(S.cfg.minimo) || 0, t = total();
+  let h = hd("Tu pedido") + `<div class="box">` + ls.map(l => `<div class="line"><div><div style="font-weight:600">${esc(l.n)}</div><div class="muted small">${esc(l.v ? l.v + " · " : "")}${fmt(l.p)} c/u</div></div><div class="step"><button data-m="${esc(l.k)}">−</button><span class="q num">${l.q}</span><button data-p="${esc(l.k)}">+</button></div></div>`).join("") +
+    `</div><div class="line" style="border:0;padding:2px 2px"><span class="muted">Domicilio</span><span class="ok">Gratis</span></div><div class="tot"><span>Total a pagar</span><span class="num">${fmt(t)}</span></div>`;
+  if (min && t < min) h += `<div class="box small" style="border-color:var(--warn)">El pedido mínimo para domicilio es <b>${fmt(min)}</b>. Te faltan ${fmt(min - t)}.</div>`;
+  h += `<div class="sec" style="padding:20px 2px 0">¿A dónde lo llevamos?</div>
+    <div class="field" id="f-nombre"><label>Tu nombre</label><input id="nombre" autocomplete="name" value="${val("nombre")}" maxlength="60"><div class="e">Escribe tu nombre</div></div>
+    <div class="field" id="f-tel"><label>Celular (WhatsApp)</label><input id="tel" type="tel" inputmode="numeric" autocomplete="tel" value="${val("tel")}" maxlength="15" placeholder="300 123 4567"><div class="e">Escribe un celular de 10 dígitos</div></div>
+    <div class="field" id="f-dir"><label>Conjunto, torre y apartamento (o dirección)</label><input id="dir" value="${val("dir")}" maxlength="200" placeholder="Ej: Conjunto Bambú, torre 4, apto 502"><div class="e">Dinos a dónde llevar el pedido</div></div>
+    <div class="field"><label>Indicaciones para el domiciliario <span class="muted small">(opcional)</span></label><textarea id="indic" rows="2" maxlength="300" placeholder="Ej: dejar en portería, timbre dañado, traer cambio de $50.000">${val("indic", "")}</textarea></div>
+    <div class="field"><label>Ubicación en el mapa <span class="muted small">(opcional, ayuda a llegar más rápido)</span></label>
+      <button class="btn locbtn" id="locBtn">📍 ${S.ubic ? '<span class="ok">Ubicación lista ✓</span>' : "Usar mi ubicación actual"}</button>
+      <input id="ubic" style="margin-top:8px" placeholder="…o pega aquí el enlace de Google Maps" value="${esc(S.ubic && !/^https:\/\/maps\.google\.com\/\?q=/.test(S.ubic) ? S.ubic : "")}" maxlength="300"></div>
+    <div class="sec" style="padding:18px 2px 0">¿Cómo vas a pagar?</div>
+    <button class="opt ${S.pago === "transferencia" ? "on" : ""}" data-pago="transferencia"><span class="rd"></span><span><b>Transferencia ahora <span class="tag">RECOMENDADO</span></b><span class="muted small">Pagas y adjuntas el comprobante. Despachamos más rápido.</span></span></button>
+    ${S.pago === "transferencia" ? `<div class="box"><div class="muted small" style="margin-bottom:6px">Datos para transferir</div><div class="pay">${esc(S.cfg.pago || "Te enviamos los datos por WhatsApp.")}</div>
+      <div class="field" id="f-comp" style="margin-bottom:0"><label>Comprobante de pago</label><label class="btn ${S.comp ? "" : "pri"}" for="compIn" style="cursor:pointer">${S.comp ? "📎 Cambiar comprobante" : "📎 Adjuntar foto del comprobante"}</label><input id="compIn" type="file" accept="image/*" style="display:none"><div class="e">Adjunta la foto o captura del comprobante</div>${S.comp ? `<img class="thumb" src="${S.comp}" alt="Comprobante">` : ""}</div></div>` : ""}
+    <button class="opt ${S.pago === "contraentrega" ? "on" : ""}" data-pago="contraentrega"><span class="rd"></span><span><b>Pago al recibir</b><span class="muted small">En efectivo o transferencia cuando llegue el domiciliario.</span></span></button>
+    <label class="chk" id="f-mayor"><input type="checkbox" id="mayor" ${keep.mayor ? "checked" : ""}><span>Confirmo que soy <b>mayor de edad</b>. Al recibir, el domiciliario puede pedir la cédula.</span></label>
+    <button class="btn pri" id="sendBtn" ${min && t < min ? "disabled" : ""}>Enviar pedido · ${fmt(t)}</button>
+    <p class="muted small" style="text-align:center;margin-top:10px">Al enviar, te abrimos WhatsApp con el resumen para que nos lo mandes.</p>`;
+  openSheet(h);
+  $("#compIn") && $("#compIn").addEventListener("change", onComp);
+  ["nombre", "tel", "dir", "indic", "ubic"].forEach(id => $("#" + id).addEventListener("input", saveForm));
+  $("#mayor").addEventListener("change", saveForm);
+}
+function saveForm() {
+  S.form = { nombre: $("#nombre").value, tel: $("#tel").value, dir: $("#dir").value, indic: $("#indic").value, mayor: $("#mayor").checked };
+  const u = $("#ubic").value.trim(); if (u) S.ubic = u;
+}
+async function onComp(e) {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  try { S.comp = await shrink(f, 1100, 0.62); saveForm(); cartSheet(); toast("Comprobante listo ✓"); }
+  catch (er) { toast("No se pudo leer la imagen. Prueba con otra."); }
+}
+function shrink(file, max, q) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      let w = img.naturalWidth, h = img.naturalHeight; const s = Math.min(1, max / Math.max(w, h)); w = Math.round(w * s); h = Math.round(h * s);
+      const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      let d = c.toDataURL("image/jpeg", q); if (d.length > 550000) d = c.toDataURL("image/jpeg", 0.4);
+      d.length > 590000 ? ko(new Error("grande")) : ok(d);
+    };
+    img.onerror = ko; img.src = url;
+  });
+}
+function getLoc() {
+  if (!navigator.geolocation) { toast("Tu teléfono no permite compartir la ubicación aquí. Pega el enlace de Maps."); return; }
+  const b = $("#locBtn"); b.textContent = "Buscando tu ubicación…"; b.disabled = true;
+  navigator.geolocation.getCurrentPosition(p => {
+    S.ubic = `https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
+    saveForm(); S.ubic = `https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; cartSheet(); toast("Ubicación lista ✓");
+  }, () => { b.disabled = false; b.textContent = "📍 Usar mi ubicación actual"; toast("No se pudo obtener la ubicación. Revisa el permiso o pega el enlace."); }, { enableHighAccuracy: true, timeout: 15000 });
+}
+function setErr(id, on) { const f = $("#f-" + id); if (f) f.classList.toggle("err", on); return on; }
+async function send() {
+  if (S.sending) return;
+  saveForm();
+  const f = S.form, tel = f.tel.replace(/\D/g, "");
+  let bad = false;
+  bad = setErr("nombre", !f.nombre.trim()) || bad;
+  bad = setErr("tel", tel.length < 10) || bad;
+  bad = setErr("dir", f.dir.trim().length < 4) || bad;
+  if (S.pago === "transferencia") bad = setErr("comp", !S.comp) || bad;
+  if (!f.mayor) { bad = true; toast("Confirma que eres mayor de edad"); }
+  if (bad) { const e = document.querySelector(".field.err"); if (e) e.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+  const ls = lines(); if (!ls.length) return;
+  S.sending = true; const b = $("#sendBtn"); b.disabled = true; b.textContent = "Enviando…";
+  const cod = String(Math.floor(1000 + Math.random() * 9000));
+  const doc = {
+    cod, nombre: f.nombre.trim().slice(0, 60), tel: tel.slice(0, 15), dir: f.dir.trim().slice(0, 200), indic: f.indic.trim().slice(0, 300),
+    ubic: String(S.ubic || "").slice(0, 300), pago: S.pago, items: ls.map(l => ({ id: l.id, n: l.n, v: l.v, q: l.q, p: l.p, a: l.k.endsWith("|a") })),
+    total: total(), ts: Date.now(), estado: "nuevo", abierto: true, mayor: true
+  };
+  if (S.pago === "transferencia" && S.comp) doc.comp = S.comp;
+  try {
+    await db.collection(PFX + "webpedidos").doc().set(doc);
+    try { localStorage.setItem(LS, JSON.stringify({ nombre: doc.nombre, tel: doc.tel, dir: doc.dir })); } catch (e) {}
+    const txt = `🛵 *Pedido #${cod}* · Líquidos Market\n\n` + ls.map(l => `• ${l.q} × ${l.n}${l.v ? " (" + l.v + ")" : ""} — ${fmt(l.p * l.q)}`).join("\n") +
+      `\n\n*Total: ${fmt(doc.total)}*\nPago: ${S.pago === "transferencia" ? "Transferencia (comprobante adjunto en la página)" : "Al recibir"}\n\n👤 ${doc.nombre} · ${doc.tel}\n🏠 ${doc.dir}${doc.indic ? "\n📝 " + doc.indic : ""}${doc.ubic ? "\n📍 " + doc.ubic : ""}`;
+    S.cart = {}; S.comp = null; S.form = null; renderList(); renderBar(); S.sending = false;
+    const wa = S.cfg.wa ? waLink(txt) : "";
+    openSheet(`<div class="done"><div class="big">✅</div><div class="h1">¡Pedido recibido!</div><div class="code num">#${cod}</div>
+      <p class="muted" style="margin:6px 0 20px">Ya nos llegó. Te confirmamos por WhatsApp en unos minutos.</p>
+      ${wa ? `<a class="btn wa" href="${wa}" id="waGo">Enviar resumen por WhatsApp</a>` : ""}
+      <button class="btn" data-x="1">Hacer otro pedido</button></div>`);
+  } catch (e) {
+    console.error(e); S.sending = false; b.disabled = false; b.textContent = "Enviar pedido · " + fmt(total());
+    toast("No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.");
+  }
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button,[data-x]"); if (!t) return;
+  if (t.dataset.cat != null) { S.cat = t.dataset.cat || null; S.q = ""; const q = $("#q"); if (q) q.value = ""; renderChips(); renderList(); window.scrollTo({ top: $("#app").offsetTop - 4, behavior: "smooth" }); return; }
+  if (t.dataset.p) { change(t.dataset.p, 1); return; }
+  if (t.dataset.m) { change(t.dataset.m, -1); return; }
+  if (t.dataset.x) { closeSheet(); return; }
+  if (t.dataset.pago) { saveForm(); S.pago = t.dataset.pago; cartSheet(); return; }
+  if (t.id === "barBtn") { cartSheet(); return; }
+  if (t.id === "locBtn") { saveForm(); getLoc(); return; }
+  if (t.id === "sendBtn") { send(); return; }
+});
+start();
+</script>
+</body>
+</html>

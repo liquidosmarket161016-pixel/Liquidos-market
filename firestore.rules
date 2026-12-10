@@ -16,6 +16,26 @@ service cloud.firestore {
                         && request.resource.data.admin == false) || admin();
       allow update, delete: if admin();
     }
+    // Página pública de pedidos: cualquiera puede LEER el catálogo publicado y CREAR un pedido (no leerlo, ni cambiarlo).
+    function pedidoWebOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['cod','nombre','tel','dir','indic','ubic','pago','comp','items','total','ts','estado','abierto','mayor'])
+        && d.estado == 'nuevo' && d.abierto == true && d.mayor == true
+        && d.cod is string && d.cod.size() <= 6
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 60
+        && d.tel is string && d.tel.size() >= 10 && d.tel.size() <= 15
+        && d.dir is string && d.dir.size() <= 200
+        && d.indic is string && d.indic.size() <= 300
+        && d.ubic is string && d.ubic.size() <= 300
+        && d.pago in ['transferencia', 'contraentrega']
+        && d.items is list && d.items.size() > 0 && d.items.size() <= 40
+        && d.total is number && d.total > 0 && d.ts is number
+        && (!('comp' in d) || (d.comp is string && d.comp.size() <= 600000));
+    }
+    match /web/{id} { allow get: if id == 'catalogo'; }
+    match /pr_web/{id} { allow get: if id == 'catalogo'; }
+    match /webpedidos/{id} { allow create: if pedidoWebOk(); }
+    match /pr_webpedidos/{id} { allow create: if pedidoWebOk(); }
     match /{coleccion}/{id} {
       allow read, write: if coleccion != 'acceso' && aprobado();
     }
