@@ -1757,14 +1757,33 @@ async function saveSalida(pid) {
     closeModal(); renderAll();
   } catch (e) { writeErr(e); }
 }
+const LOCK_ACTS = new Set(["entsave", "salsave", "ajsave"]);
+let actLock = false;
+const entRec = {};
+// ¿Ya se registró esta misma entrada (mismo producto y cantidad) en los últimos 15 minutos, aquí o en otro equipo?
+async function entradaReciente(pid, qn) {
+  const lim = Date.now() - 15 * 60000, l = entRec[pid];
+  if (l && l.q === qn && l.ts > lim) return l;
+  if (!Store.db) return null;
+  try {
+    const sn = await Promise.race([Store.db.collection("movs").where("pid", "==", pid).get(), new Promise((_, ko) => setTimeout(() => ko(new Error("lento")), 4000))]);
+    return sn.docs.map(d => d.data()).filter(m => m.type === "entrada" && m.q === qn && m.ts > lim).sort((a, b) => b.ts - a.ts)[0] || null;
+  } catch (e) { return null; }
+}
 async function saveEntrada(pid, more) {
   const p = prodById(pid); if (!p) return;
   const qn = digits($("#ent_q").value), c = digits($("#ent_c").value), note = $("#ent_n").value.trim();
   if (!qn) { $("#ent_err").textContent = "Escribe cuántas llegaron"; return; }
+  const dup = await entradaReciente(pid, qn);
+  if (dup) {
+    const min = Math.max(1, Math.round((Date.now() - dup.ts) / 60000));
+    if (!confirm(`OJO: ${dup.by || "alguien"} ya registró +${fq(qn)} de ${p.n} hace ${min} min.\n\n¿Es OTRA mercancía distinta que llegó y hay que sumarla de nuevo?\n\nAceptar = sí, sumar otra vez · Cancelar = no, ya estaba`)) { closeModal(); toast("No se sumó. Ya estaba registrada."); return; }
+  }
   const cur = st.stock[pid];
   const next = Object.assign({}, cur || {}, { q: r2((cur ? cur.q : 0) + qn), at: Date.now(), by: ME });
   try {
     await Store.set("stock/" + pid, next); st.stock[pid] = next;
+    entRec[pid] = { q: qn, ts: Date.now(), by: ME };
     await logMov({ type: "entrada", pid, n: p.n, q: qn, c, note });
     logReg("entrada", { pid, label: p.n, from: cur ? cur.q : null, to: next.q, dif: qn, valor: qn * (c || p.c || 0), nota: note });
     if (c && c !== p.c) {
@@ -3072,6 +3091,19 @@ document.addEventListener("click", async e => {
   const a = el.dataset.act, id = el.dataset.id;
   // sin usuario elegido no se puede hacer nada más que elegirlo
   if (!ME && !["setme", "pinok", "pinset", "me", "close"].includes(a)) { whoModal(); return; }
+  if (LOCK_ACTS.has(a)) {
+    // un solo guardado a la vez: con internet lento el botón no responde y la gente lo vuelve a tocar
+    if (actLock) return;
+    actLock = true;
+    const bs = [...document.querySelectorAll('#sheet button[data-act="' + a + '"]')];
+    bs.forEach(b => { b.disabled = true; b.dataset.t = b.textContent; b.textContent = "Guardando…"; });
+    try {
+      if (a === "entsave") { const [pid, mode] = id.split("|"); await saveEntrada(pid, mode === "more"); }
+      else if (a === "salsave") await saveSalida(id);
+      else await saveAjuste(id);
+    } finally { actLock = false; bs.forEach(b => { if (b.isConnected) { b.disabled = false; b.textContent = b.dataset.t; } }); }
+    return;
+  }
   switch (a) {
     case "close": closeModal(); break;
     case "turno": turnoModal(); break;
