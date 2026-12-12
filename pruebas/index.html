@@ -2647,8 +2647,21 @@ function domTotalActual(d) { let t = 0; for (const it of d.items || []) { const 
 function webShareText() { const c = webCfg(); return `🛵 *Líquidos Market a domicilio*\nMira lo que tenemos disponible, con precios, y arma tu pedido aquí 👇\n${WEB_URL}\n\nDomicilio gratis en ${c.zona}.`; }
 async function webCopy() { try { await navigator.clipboard.writeText(webShareText()); toast("Mensaje con el link copiado. Pégalo en WhatsApp."); } catch (e) { prompt("Copia este mensaje:", webShareText()); } }
 async function webShare() { const t = webShareText(); if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e && e.name === "AbortError") return; } } window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); }
+// La página de pedidos se activa en la principal cuando las reglas de Firestore estén publicadas
+const DOMIS_ACTIVO = ENV !== "prod";
+function domisEnProceso() {
+  return `<div class="sec"><div class="h1">Domicilios</div><div class="muted small">Pedidos a domicilio desde el celular del cliente</div></div>
+  <div class="box" style="padding:14px"><div style="font-size:34px">🛵</div><h3 style="margin-top:6px">En proceso de activación</h3>
+  <p class="muted" style="margin:6px 0 10px">Muy pronto aquí va a aparecer el link de pedidos para mandarles a los clientes por WhatsApp.</p>
+  <div class="li"><div class="a"><b>1. El cliente abre el link</b><span class="muted small">Sin descargar nada, ve los productos disponibles con su precio.</span></div></div>
+  <div class="li"><div class="a"><b>2. Arma su pedido</b><span class="muted small">Ve el total, deja torre, apartamento, indicaciones y su ubicación.</span></div></div>
+  <div class="li"><div class="a"><b>3. Paga</b><span class="muted small">Por transferencia adjuntando el comprobante, o al recibir.</span></div></div>
+  <div class="li"><div class="a"><b>4. El pedido llega aquí</b><span class="muted small">Con sonido. Se confirma, pasa a Cuentas como una cuenta normal y se cobra ahí.</span></div></div>
+  <p class="muted small" style="margin-top:10px">Domicilio gratis en Ciudad Meléndez y alrededores.</p></div>`;
+}
 function renderDomis() {
   const el = $("#domis"); if (!el) return;
+  if (!DOMIS_ACTIVO && !webPed.length) { el.innerHTML = domisEnProceso(); return; }
   const c = webCfg(), np = webCat && webCat.productos ? webCat.productos.length : 0;
   let h = `<div class="sec"><div class="h1">Domicilios</div><div class="muted small">Pedidos que hacen los clientes desde la página de pedidos</div></div><div>`;
   h += `<div class="box" style="padding-bottom:12px"><h3>Link para clientes</h3><div class="muted small" style="padding:2px 0 10px">Cuando alguien pregunte por WhatsApp, mándale este link: ve lo disponible con precio y arma su pedido.<br><span class="num">${esc(WEB_URL)}</span></div>
