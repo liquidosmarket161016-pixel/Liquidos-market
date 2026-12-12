@@ -613,6 +613,7 @@ function renderAll() {
   if (st.view === "ajustes") renderAjustes();
   if (st.view === "historial" && !histBusy) renderHist();
   renderTurno();
+  fixCigarrillos();
   if (modalRefresh) modalRefresh();
   webSchedule();
 }
@@ -1045,6 +1046,7 @@ function editProduct(id, presetCode) {
     $("#ep_subw").style.display = cat === "Licor" ? "" : "none";
     $("#ep_altw").style.display = "";
     $("#ep_al").disabled = beer; if (beer) $("#ep_al").value = "Sixpack";
+    else if ($("#ep_al").value.trim() === "Sixpack" || (cig && !$("#ep_al").value.trim())) $("#ep_al").value = cig ? "Unidad" : "";
     const altCost = beer ? c * 6 : cig ? Math.round(c / 10) : 0;
     if (!altTouched && altCost && (beer || (cig && $("#ep_al").value))) $("#ep_ap").value = fmt(priceFor(altCost, tA));
     const ap = digits($("#ep_ap").value);
@@ -1103,7 +1105,7 @@ async function saveProduct(id) {
     const al = $("#ep_al").value.trim(), ap = digits($("#ep_ap").value);
     if (al && ap) {
       const unit = norm(al) === "unidad";
-      if (cat === "Cigarrería" && unit) d.alt = { l: al, p: ap, c: Math.round(c / 10), u: 1, k: 0.1 };
+      if (cat === "Cigarrería") d.alt = { l: "Unidad", p: ap, c: Math.round(c / 10), u: 1, k: 0.1 };
       else d.alt = { l: al, p: ap, c: old && old.alt && old.alt.p ? Math.round(old.alt.c * ap / old.alt.p) : Math.round(c * ap / v), u: 1, k: old && old.alt && old.alt.k != null ? old.alt.k : 1 };
     }
   }
@@ -1412,8 +1414,18 @@ async function excelHist(btn) {
 
 /* ---------- inventario ---------- */
 const r2 = x => Math.round(x * 100) / 100;
+let cigFixDone = false;
+function fixCigarrillos() {
+  if (cigFixDone || !ME || !isDueno() || isDemo() || !st.catalog.length || (FB && !st.confirmed)) return;
+  cigFixDone = true;
+  const malos = st.catalog.filter(p => p.cat === "Cigarrería" && p.alt && (p.alt.l !== "Unidad" || p.alt.k !== 0.1 || p.alt.u !== 1));
+  if (!malos.length) return;
+  const list = st.catalog.map(p => malos.includes(p) ? Object.assign({}, p, { alt: Object.assign({}, p.alt, { l: "Unidad", u: 1, k: 0.1, c: Math.round((p.c || 0) / 10) }) }) : p);
+  saveCatalog(list, "Cigarrillos corregidos: se venden por unidad", true).then(() => logReg("producto", { label: "Corrección automática: " + malos.map(p => p.n).join(", ") + " pasan de \"Sixpack\" a \"Unidad\"" })).catch(e => console.error(e));
+}
 function stockK(pr, v) {
   if (!pr || !pr.alt || !v || v !== pr.alt.l) return 1;
+  if (pr.cat === "Cigarrería") return 0.1;
   if (pr.alt.k != null) return pr.alt.k;
   if (pr.cat === "Cigarrería" && norm(pr.alt.l) === "unidad") return 0.1;
   return pr.alt.u || 1;
