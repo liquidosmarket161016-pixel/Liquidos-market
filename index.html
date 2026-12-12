@@ -2941,7 +2941,7 @@ function renderAjustes() {
   const el = $("#ajustes"); if (!el) return;
   let h = (isDueno() ? `<div class="box" style="padding-bottom:12px"><h3>Finanzas</h3><div class="muted small" style="padding:2px 0 10px">Utilidad del mes, dónde debería estar la plata, compras, gastos, proveedores por pagar y lo que ha puesto cada socio.</div><button class="btn pri block" data-act="finopen">Abrir Finanzas</button></div>` : "") + importBox() + impresoraBox() + camaraBox() + toolsHtml() + accesosBox();
   h += `<div class="box"><h3>Contraseñas</h3>${SOCIOS.concat(ADMINS, ENCARGADAS).map(s => `<div class="li"><div class="a"><b>${esc(s)}</b><span class="muted small">${pins[s] ? "Con contraseña" : "Sin contraseña todavía"}</span></div>${s === ME ? `<button class="linkbtn" data-act="mypin">Cambiar la mía</button>` : pins[s] ? `<button class="linkbtn" data-act="resetpin" data-id="${esc(s)}">Restablecer</button>` : ""}</div>`).join("")}</div>`;
-  if (isDueno()) h += `<div class="box"><h3>Registro de movimientos</h3><div class="li"><div class="a"><b>Anulaciones y cambios de inventario</b><span class="muted small">Quién hizo cada cambio, cuándo y qué cambió. Solo lo ven los socios.</span></div><button class="linkbtn" data-act="regver">Ver registro</button></div></div>`;
+  if (isDueno()) h += `<div class="box"><h3>Registro de movimientos</h3><div class="li"><div class="a"><b>Anulaciones y cambios de inventario</b><span class="muted small">Quién hizo cada cambio, cuándo y qué cambió. Solo lo ven los socios.</span></div><button class="linkbtn" data-act="regver">Ver registro</button></div><div class="li"><div class="a"><b>Descargar evidencias con fotos</b><span class="muted small">Todo el registro con las fotos de la cámara, en un archivo para revisar o hacer informes.</span></div><button class="linkbtn" data-act="evidexp">Descargar</button></div></div>`;
   h += `<div class="box"><h3>Gastos fijos del mes</h3><div class="li"><div class="a"><b class="num">${fmt(metas().g)}</b><span class="muted small">Se usan para calcular la meta de ventas.</span></div><button class="linkbtn" data-act="gastos">Ver o editar</button></div></div>`;
   h += `<div class="box"><h3>Respaldo</h3><div class="muted small" style="padding:6px 0 10px">Descarga TODA la información (ventas, inventario, movimientos, catálogo, cajas) en un archivo de respaldo y una copia en Excel. Guárdalos en un lugar seguro.</div><button class="btn block" data-act="backup" style="margin-bottom:10px">Descargar respaldo completo</button></div>`;
   el.innerHTML = h;
@@ -2966,6 +2966,23 @@ function regLine(r) {
   else if (r.tipo === "producto") { det = esc(r.label) + (r.from != null ? ` · tenía ${fq(r.from)}` : ""); }
   else { det = `${esc(r.label)}${r.motivo ? " · " + esc(r.motivo) : ""} · ${r.from != null ? fq(r.from) + " → " : ""}${fq(r.to)}${r.nota ? " · " + esc(r.nota) : ""}`; val = (r.dif > 0 ? "+" : "") + fq(r.dif); }
   return `<div class="li"><div class="a"><b>${esc(t)}</b><span class="muted small">${esc(r.day)} ${hora(r.ts)} · <b>${esc(r.by)}</b></span><span class="small">${det}</span>${r.foto ? `<button class="linkbtn" style="display:block;text-align:left;padding:6px 0 0" data-act="regfoto" data-id="${esc(r.foto)}">📷 Ver foto</button>` : ""}</div><b class="num" style="${neg ? "color:#ff8a8a" : ""}">${val}</b></div>`;
+}
+async function evidExport(btn) {
+  if (!isDueno()) return;
+  if (btn) { btn.disabled = true; btn.textContent = "Preparando…"; }
+  try {
+    const regs = await regLoad();
+    const conFoto = regs.filter(r => r.foto); let n = 0;
+    const out = [];
+    for (const r of regs) {
+      const x = Object.assign({}, r);
+      if (r.foto) { try { const f = await getDoc("fotos/" + r.foto); if (f) { x.fotoImg = f.img || null; x.fotoError = f.error || null; x.fotoTs = f.ts || null; } } catch (e) { x.fotoError = String(e && e.message || e); } n++; if (btn) btn.textContent = `Fotos ${n}/${conFoto.length}…`; }
+      out.push(x);
+    }
+    const data = { app: "liquidos-market", tipo: "evidencias", creado: new Date().toISOString(), por: ME, registros: out };
+    await saveBlob(new Blob([JSON.stringify(data)], { type: "application/json" }), `Liquidos-Market-EVIDENCIAS-${st.today}.json`, `Evidencias descargadas: ${out.length} registros, ${n} fotos`);
+  } catch (e) { console.error(e); toast("No se pudo descargar. Revisa el internet."); }
+  finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "Descargar"; } }
 }
 async function regFoto(id) {
   if (!isDueno()) return;
@@ -3620,6 +3637,7 @@ document.addEventListener("click", async e => {
     case "ajuste": ajusteModal(id); break;
     case "applysug": { const [pid, w] = id.split("|"); applySuggested(pid, w); break; }
     case "gastos": gastosModal(); break;
+    case "evidexp": evidExport(el); break;
     case "regver": regModal(); break;
     case "regf": regModal(id); break;
     case "regfoto": regFoto(id); break;
