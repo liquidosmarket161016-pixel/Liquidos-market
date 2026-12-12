@@ -256,6 +256,7 @@ textarea{width:100%;min-height:200px;background:var(--card2);color:var(--tx);bor
   </section>
 
   <!-- AJUSTES -->
+  <section class="view" id="v-fin"><div id="fin"></div></section>
   <section class="view" id="v-ajustes">
     <div class="sec" style="padding-bottom:4px"><div class="h1">Ajustes</div><div class="muted small">Impresora, lector, cuentas, contraseñas, gastos y respaldo</div></div>
     <div id="ajustes"></div>
@@ -607,6 +608,7 @@ function renderAll() {
   if (st.view === "inventario") renderInv();
   if (st.view === "mios") renderMios();
   if (st.view === "domis") renderDomis();
+  if (st.view === "fin") renderFin();
   if (st.view === "cotizar") renderCotiz();
   if (st.view === "ajustes") renderAjustes();
   if (st.view === "historial" && !histBusy) renderHist();
@@ -1566,6 +1568,7 @@ function entradaModal(pid) {
     ${beer ? `<div class="quick">${[6, 12, 24, 48, 72].map(v => `<button data-act="entq" data-id="${v}">+${v}</button>`).join("")}</div>` : ""}
     <div class="field"><label>Costo por ${cig ? "media" : "unidad"} (si cambió, se actualiza)</label><input id="ent_c" inputmode="numeric" value="${fmt(p.c)}"></div>
     <div class="field"><label>Proveedor o nota (opcional)</label><input id="ent_n" placeholder="Ej: Distribuidora, factura 123"></div>
+    ${isDueno() ? `<div class="field"><label>¿Cómo se pagó? (para Finanzas)</label><select id="ent_pago" onchange="document.getElementById('ent_socW').style.display=this.value==='socio'?'':'none'"><option value="">Lo registro después en Finanzas</option>${Object.entries(FIN_PAGOS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div><div class="field" id="ent_socW" style="display:none"><label>¿Qué socio la pagó?</label><select id="ent_soc">${SOCIOS.map(x => `<option>${esc(x)}</option>`).join("")}</select></div>` : ""}
     <div class="small" id="ent_err" style="color:#ff8a8a;min-height:16px;font-weight:600"></div>
     <div class="row"><button class="btn" data-act="entsave" data-id="${p.id}|more">Guardar y otra</button><button class="btn pri" data-act="entsave" data-id="${p.id}|done">Guardar</button></div>` : ""));
   const s = $("#ent_s");
@@ -1796,6 +1799,11 @@ async function saveEntrada(pid, more) {
       if (d.alt) d.alt = Object.assign({}, d.alt, { c: d.alt.l === "Sixpack" ? c * 6 : d.cat === "Cigarrería" ? Math.round(c / 10) : Math.round(c * d.alt.p / d.p) });
       delete d.calc;
       await saveCatalog(st.catalog.map(x => x.id === pid ? d : x), "Costo actualizado", true);
+    }
+    const pagoEl = $("#ent_pago"), pago = pagoEl ? pagoEl.value : "";
+    if (pago) {
+      try { await Store.set("fin/" + Store.newId(), { tipo: "compra", day: st.today, ts: Date.now(), by: ME, prov: note || "Sin proveedor", fact: "", valor: Math.round(qn * (c || p.c || 0)), pago, socio: pago === "socio" ? $("#ent_soc").value : "", nota: `${fq(qn)} ${p.n}`, desde: "entrada", pid }); }
+      catch (e) { console.error(e); }
     }
     toast(`+${fq(qn)} ${p.n}. Ahora hay ${fq(next.q)}`);
     renderAll();
@@ -2152,6 +2160,7 @@ function showView(v) {
   if (v === "inventario") loadRot();
   if (v === "ajustes" && !isSocio()) { showView("vender"); return; }
   if (v === "domis" && !canDomis()) { showView("vender"); return; }
+  if (v === "fin") { if (!isDueno()) { showView("vender"); return; } finLoad(); }
   if (v === "cotizar") { if (!isSocio() || !FEAT_COTIZ) { showView("vender"); return; } watchCotiz(); }
   document.querySelectorAll(".view").forEach(el => el.classList.toggle("on", el.id === "v-" + v));
   document.querySelectorAll("nav button, #cfgBtn").forEach(b => b.classList.toggle("on", b.dataset.nav === v));
@@ -2286,7 +2295,7 @@ function impresoraBox() {
 
 
 /* ---------- respaldo completo ---------- */
-const BACKUP_COLS = ["catalog", "config", "stock", "movs", "sales", "dias", "turnos", "tabs", "items", "cotiz", "registro", "fiados", "web", "webpedidos"];
+const BACKUP_COLS = ["catalog", "config", "stock", "movs", "sales", "dias", "turnos", "tabs", "items", "cotiz", "registro", "fiados", "web", "webpedidos", "fin"];
 async function readAll(col) {
   if (Store.db) { const sn = await Store.db.collection(col).get(); const o = {}; for (const d of sn.docs) o[d.id] = d.data(); return o; }
   const o = {}; for (const [id, d] of Store._c(col)) o[id] = d; return o;
@@ -2384,8 +2393,7 @@ function localOpenModal() {
     ${otro ? `<div class="warn" style="margin:0 0 10px">La caja aparece abierta por ${esc(otro)} desde otro equipo. Igual hay que contar la plata aquí.</div>` : ""}
     <div id="loPrev"><div class="muted small">Buscando el cierre anterior…</div></div>
     ${prnUrl() ? `<div class="muted small" style="margin:8px 0">🔓 La gaveta se abrió para que cuentes.</div>` : ""}
-    <h3 class="muted small" style="margin:14px 0 6px;letter-spacing:.06em">¿LA PLATA ESTÁ COMPLETA?</h3>
-    <div id="loBtns" style="display:flex;gap:8px"><button class="btn" data-act="look" style="flex:1">Completo, sin novedad</button><button class="btn" data-act="lodif" style="flex:1">Hay una diferencia</button></div>
+    <div id="loBtns" style="display:none"><button class="btn" data-act="look" style="flex:1">Completo, sin novedad</button><button class="btn" data-act="lodif" style="flex:1">Hay una diferencia</button></div>
     <div id="loDifW" style="display:none;margin-top:10px">
       <div class="field"><label id="loContL">¿Cuánto hay en la caja?</label><input id="loCont" inputmode="numeric" placeholder="$0"></div>
       <div id="loDif"></div>
@@ -2398,18 +2406,20 @@ function localOpenModal() {
     lo.prev = c && c.baseManana != null ? c : null;
     const box = $("#loPrev"); if (!box) return;
     if (!c) { box.innerHTML = `<div class="note">No hay un cierre anterior registrado. Cuenta la plata de la caja.</div>`; lo.estado = "dif"; loDraw(); return; }
-    box.innerHTML = `<div class="note">📋 <b>Cierre anterior</b>: ${esc(c.by)}, ${fechaHora(c.at)}${c.baseManana != null ? `<br>Quedó en caja: <b class="num" style="font-size:18px">${fmt(c.baseManana)}</b>` : ""}${c.notas ? `<br>📝 <b>${esc(c.notas)}</b>` : ""}${c.sinCerrarReapertura ? `<br>⚠️ Ese día se reabrió la caja y no se volvió a cerrar.` : ""}</div>`;
-    if (!lo.prev) { lo.estado = "dif"; loDraw(); }
+    box.innerHTML = `<div class="note">📋 <b>Cierre anterior</b>: ${esc(c.by)}, ${fechaHora(c.at)}${c.baseManana != null ? `<br>Cuenta toda la plata y escribe cuánto hay. Al abrir el turno te digo si coincide con lo que quedó.` : ""}${c.notas ? `<br>📝 <b>${esc(c.notas)}</b>` : ""}${c.sinCerrarReapertura ? `<br>⚠️ Ese día se reabrió la caja y no se volvió a cerrar.` : ""}</div>`;
+    lo.estado = "dif"; loDraw();
   });
 }
 function loDraw() {
   if (!lo || !$("#loBtns")) return;
-  $("#loBtns").style.display = lo.prev ? "flex" : "none";
+  // conteo a ciegas: primero se escribe lo contado y solo después se muestra si coincide
+  lo.estado = "dif";
+  $("#loBtns").style.display = "none";
   document.querySelectorAll('#sheet [data-act="look"],#sheet [data-act="lodif"]').forEach(b => b.classList.toggle("pri", (b.dataset.act === "look" && lo.estado === "ok") || (b.dataset.act === "lodif" && lo.estado === "dif")));
   $("#loDifW").style.display = lo.estado === "dif" ? "" : "none";
   $("#loContL").textContent = lo.prev ? "¿Cuánto hay en la caja? (cuéntalo todo)" : "¿Cuánto hay en la caja?";
   const raw = ($("#loCont").value || "").trim(), d = $("#loDif");
-  if (!lo.prev || !raw) { d.innerHTML = ""; $("#loMotW").style.display = lo.prev ? "" : "none"; return; }
+  if (!lo.prev || !raw || !lo.visto) { d.innerHTML = ""; $("#loMotW").style.display = "none"; return; }
   const dif = digits(raw) - lo.prev.baseManana;
   d.innerHTML = dif === 0 ? `<div class="muted small" style="margin:-4px 0 10px">✅ Coincide con lo que quedó.</div>` : `<div class="note" style="margin:0 0 10px;border-left-color:#ffd27a">⚠️ ${dif > 0 ? "Hay " + fmt(dif) + " más" : "Faltan " + fmt(-dif)} frente a lo que quedó (${fmt(lo.prev.baseManana)}).</div>`;
   $("#loMotW").style.display = dif ? "" : "none";
@@ -2417,6 +2427,12 @@ function loDraw() {
 async function loConfirm() {
   if (!lo) return;
   let contado, esperado = lo.prev ? lo.prev.baseManana : null, motivo = "";
+  if (lo.prev && !lo.visto) {
+    const raw0 = ($("#loCont").value || "").trim();
+    if (!raw0) { toast("Cuenta la plata y escribe cuánto hay"); $("#loCont").focus(); return; }
+    lo.primer = digits(raw0);
+    if (lo.primer !== esperado) { lo.visto = true; loDraw(); toast("No coincide. Vuelve a contar; si sigue igual, escribe qué pasó."); $("#loCont").focus(); return; }
+  }
   if (lo.estado === "ok" && lo.prev) contado = esperado;
   else if (lo.estado === "dif" || !lo.prev) {
     const raw = ($("#loCont").value || "").trim();
@@ -2425,7 +2441,7 @@ async function loConfirm() {
     if (esperado != null && contado !== esperado && !motivo) { toast("Cuenta brevemente qué pasó"); $("#loMot").focus(); return; }
   } else { toast("Confirma si la plata está completa"); return; }
   const now = Date.now(), t = st.turno || {};
-  const aperturaLocal = { by: ME, at: now, contado, esperado, diferencia: esperado != null ? contado - esperado : null, motivo, cierreAnterior: lo.prev ? lo.prev.day : null };
+  const aperturaLocal = { by: ME, at: now, contado, esperado, diferencia: esperado != null ? contado - esperado : null, motivo, cierreAnterior: lo.prev ? lo.prev.day : null, primerConteo: lo.primer != null ? lo.primer : null };
   const data = Object.assign({}, t, { socio: t.socio || ME, day: st.today, at: t.at || now, base: contado, aperturaLocal });
   if (!t.apertura) data.apertura = { contado, by: ME, at: now };
   try {
@@ -2748,9 +2764,169 @@ async function webCfgSave() {
   webPubBusy = false; await webPublish(cfg); closeModal(); renderAll(); toast("Página de pedidos actualizada");
 }
 
+
+/* ---------- GAVETA con motivo ---------- */
+function gavetaModal() {
+  const ms = ["Dar cambio", "Cambiar billetes", "Guardar billetes grandes", "Revisar la base"];
+  openModal(hd("Abrir gaveta", "¿Para qué la abres? Queda en el registro con la foto.") +
+    `<div class="opts" style="grid-template-columns:1fr 1fr">${ms.map(m => `<button data-act="gavok" data-m="${esc(m)}">${esc(m)}</button>`).join("")}</div>
+     <div class="field"><label>Otro motivo</label><input id="gavOtro" placeholder="Ej: sacar para pagar el hielo"></div>
+     <div class="row"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="gavok" data-m="otro">Abrir</button></div>`);
+}
+
+/* ---------- FINANZAS (solo socios y admin) ---------- */
+// Compras, gastos fijos, pagos a proveedores y aportes/retiros de socios en la colección "fin".
+// Ventas y costo salen de "dias"; retiros y gastos de caja, de "turnos"; mercancía ingresada, de "movs".
+const FIN_PAGOS = { efectivo: "Efectivo (plata sacada de la caja)", cuenta: "Cuenta / Nequi", socio: "Bolsillo de un socio", credito: "Crédito del proveedor (se debe)" };
+const FIN_GASTOS = ["Arriendo", "Servicios públicos", "Nómina", "Internet y TV", "Licencia Witix", "Aseo y mantenimiento", "Impuestos", "Otro"];
+const FIN_TIPOS = { compra: "Compra de mercancía", gasto: "Gasto", pagoprov: "Pago a proveedor", aporte: "Aporte de socio", retiro: "Retiro de socio", saldo: "Saldo inicial de la cuenta" };
+let fin = null;
+const mesDe = d => String(d || "").slice(0, 7);
+function shiftMes(m, n) { let [y, mm] = m.split("-").map(Number); mm += n; while (mm < 1) { mm += 12; y--; } while (mm > 12) { mm -= 12; y++; } return y + "-" + String(mm).padStart(2, "0"); }
+const mesLabel = m => { const [y, mm] = m.split("-"); return MESES_P[+mm - 1] + " " + y; };
+async function finCol(c) {
+  if (Store.db) { const sn = await Store.db.collection(c).get(); return sn.docs.map(d => Object.assign({ id: d.id }, d.data())); }
+  return [...Store._c(c)].map(([id, d]) => Object.assign({ id }, d));
+}
+async function finLoad() {
+  fin = fin || { mes: mesDe(st.today) }; fin.busy = true; fin.err = null; renderFin();
+  try {
+    const [dias, turnos, docs, movs] = await Promise.all([finCol("dias"), finCol("turnos"), finCol("fin"), finCol("movs")]);
+    fin.data = { dias, turnos, docs, ents: movs.filter(m => m.type === "entrada") };
+  } catch (e) { console.error(e); fin.err = "No se pudo cargar. Revisa el internet."; }
+  fin.busy = false; renderFin();
+}
+// cierres que cuentan: el último cierre normal del día + los de reaperturas (los repetidos viejos se reemplazaban)
+function cierresDia(t) {
+  const cs = (t.cierresAnteriores || []).concat(t.cierre ? [t.cierre] : []);
+  const main = cs.filter(c => !c.reapertura), rea = cs.filter(c => c.reapertura);
+  return (main.length ? [main[main.length - 1]] : []).concat(rea);
+}
+function finCalc(mes) {
+  const D = fin.data, fin0 = shiftMes(mes, 1) + "-00";
+  const enMes = x => mesDe(x.day) === mes, hasta = x => String(x.day || "") < fin0;
+  const dm = D.dias.filter(enMes), tm = D.turnos.filter(enMes), docs = D.docs.filter(hasta), dmes = docs.filter(enMes);
+  const ventas = sum(dm, d => d.total || 0), cost = sum(dm, d => d.cost || 0), cash = sum(dm, d => d.cash || 0), tr = sum(dm, d => d.transfer || 0);
+  const gCaja = sum(tm, t => sum(gastosDia(t), g => g.v || 0));
+  const gastos = {}; for (const g of dmes.filter(x => x.tipo === "gasto")) gastos[g.cat] = (gastos[g.cat] || 0) + g.valor;
+  const gFijos = sum(Object.values(gastos), v => v);
+  const bruta = ventas - cost, neta = bruta - gCaja - gFijos;
+  const comprasMes = sum(dmes.filter(x => x.tipo === "compra"), x => x.valor);
+  const entMes = sum(D.ents.filter(enMes), m => m.q * (m.c || (prodById(m.pid) || {}).c || 0));
+  // acumulado hasta el fin del mes
+  const tAc = D.turnos.filter(hasta), dAc = D.dias.filter(hasta);
+  const retCaja = sum(tAc, t => sum(cierresDia(t), c => c.retirado || 0));
+  const by = (tipo, k, v) => docs.filter(x => x.tipo === tipo && (k == null || x[k] === v));
+  const pagados = medio => sum(docs.filter(x => ["compra", "gasto", "pagoprov"].includes(x.tipo) && x.pago === medio), x => x.valor);
+  const efUsado = pagados("efectivo") + sum(by("retiro", "medio", "efectivo"), x => x.valor);
+  const efGuardado = retCaja - efUsado + sum(by("aporte", "medio", "efectivo"), x => x.valor);
+  const saldoDoc = by("saldo").sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
+  const saldoIni = saldoDoc ? saldoDoc.valor : null;
+  const trAc = sum(dAc, d => d.transfer || 0);
+  const cuenta = (saldoIni || 0) + trAc + sum(by("aporte", "medio", "cuenta"), x => x.valor) - pagados("cuenta") - sum(by("retiro", "medio", "cuenta"), x => x.valor);
+  const prov = {};
+  for (const x of docs) {
+    if (x.tipo === "compra" && x.pago === "credito") prov[x.prov] = (prov[x.prov] || 0) + x.valor;
+    if (x.tipo === "pagoprov") prov[x.prov] = (prov[x.prov] || 0) - x.valor;
+  }
+  const porPagar = Object.entries(prov).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const socios = SOCIOS.map(sn => {
+    const puso = sum(docs.filter(x => (x.tipo === "aporte" && x.socio === sn) || (["compra", "gasto", "pagoprov"].includes(x.tipo) && x.pago === "socio" && x.socio === sn)), x => x.valor);
+    const saco = sum(by("retiro", "socio", sn), x => x.valor);
+    return { sn, puso, saco, neto: puso - saco };
+  });
+  let enCaja = null;
+  if (mes === mesDe(st.today) && st.turno && st.turno.socio) enCaja = cajaCalc().enCaja;
+  else { const last = tm.filter(t => cierresDia(t).length).sort((a, b) => a.day < b.day ? 1 : -1)[0]; if (last) { const cs = cierresDia(last); enCaja = cs[cs.length - 1].baseManana; } }
+  const inv = sum(Object.entries(st.stock), ([pid, x]) => Math.max(x.q || 0, 0) * ((prodById(pid) || {}).c || 0));
+  return { ventas, cost, cash, tr, gCaja, gastos, gFijos, bruta, neta, comprasMes, entMes, retCaja, efUsado, efGuardado, saldoIni, cuenta, porPagar, socios, enCaja, inv, dmes, nDias: dm.length };
+}
+const money = v => v < 0 ? "−" + fmt(-v) : fmt(v);
+const finPct = (a, b) => b ? (a / b * 100).toFixed(1).replace(".", ",") + " %" : "—";
+function finRow(l, v, opt) { opt = opt || {}; return `<div class="li"${opt.top ? ' style="border-top:1px solid var(--line2)"' : ""}><div class="a">${opt.b ? `<b style="display:block">${l}</b>` : `<span style="display:block">${l}</span>`}${opt.sub ? `<span class="muted small">${opt.sub}</span>` : ""}</div><span class="num" style="white-space:nowrap;padding-left:8px${opt.b ? ";font-weight:800" : ""}">${v}</span></div>`; }
+function renderFin() {
+  const el = $("#fin"); if (!el || !fin) return;
+  let h = `<div class="sec"><button class="linkbtn" data-act="finback">← Ajustes</button><div class="h1">Finanzas</div>
+    <div class="row" style="align-items:center;gap:8px;margin-top:8px"><button class="btn" data-act="finmes" data-id="-1" style="flex:0 0 52px">‹</button><b style="flex:1;text-align:center;text-transform:capitalize">${esc(mesLabel(fin.mes))}</b><button class="btn" data-act="finmes" data-id="1" style="flex:0 0 52px">›</button></div></div>`;
+  if (fin.busy && !fin.data) { el.innerHTML = h + `<div class="empty">Cargando…</div>`; return; }
+  if (fin.err) { el.innerHTML = h + `<div class="empty">${esc(fin.err)}</div>`; return; }
+  const r = finCalc(fin.mes);
+  h += `<div class="row" style="flex-wrap:wrap;gap:8px;padding:0 14px"><button class="btn pri" data-act="finnew" data-id="compra">+ Compra</button><button class="btn" data-act="finnew" data-id="gasto">+ Gasto</button><button class="btn" data-act="finnew" data-id="pagoprov">+ Pago a proveedor</button><button class="btn" data-act="finnew" data-id="socio">+ Aporte o retiro</button></div>`;
+  h += `<div class="box" style="padding:10px 14px"><h3>Resultado del mes</h3>
+    ${finRow("Ventas", fmt(r.ventas), { sub: `${r.nDias} días · efectivo ${fmt(r.cash)} · transferencia ${fmt(r.tr)}` })}
+    ${finRow("− Costo de lo vendido", money(-r.cost))}
+    ${finRow("Utilidad bruta", money(r.bruta), { b: true, sub: "Margen " + finPct(r.bruta, r.ventas), top: true })}
+    ${finRow("− Gastos de caja", money(-r.gCaja), { sub: "Hielo, aseo, almuerzos… anotados en el cierre" })}
+    ${Object.entries(r.gastos).map(([k, v]) => finRow("− " + esc(k), money(-v))).join("")}
+    ${!r.gFijos ? `<div class="note" style="margin:6px 0">Faltan los gastos fijos del mes (arriendo, servicios, nómina…). Regístralos con <b>+ Gasto</b> para ver la utilidad real.</div>` : ""}
+    ${finRow("Utilidad del mes", money(r.neta), { b: true, top: true, sub: "Margen neto " + finPct(r.neta, r.ventas) })}
+    <div class="muted small" style="padding:8px 0 4px">Las compras de mercancía no son gasto: se vuelven inventario y se descuentan cuando se venden (en el costo).</div></div>`;
+  h += `<div class="box" style="padding:10px 14px"><h3>¿Dónde debería estar la plata?</h3><div class="muted small" style="padding:0 0 6px">Acumulado hasta el fin de ${esc(mesLabel(fin.mes))}.</div>
+    ${r.enCaja != null ? finRow("En la caja", fmt(r.enCaja), { sub: fin.mes === mesDe(st.today) ? "Según el turno de hoy" : "Base que quedó en el último cierre del mes" }) : ""}
+    ${finRow("Efectivo sacado de la caja que no se ha usado", money(r.efGuardado), { sub: `Retirado en cierres ${fmt(r.retCaja)} − pagado en efectivo ${fmt(r.efUsado)}` })}
+    ${finRow("En la cuenta / Nequi", r.saldoIni == null ? `<button class="linkbtn" data-act="finnew" data-id="saldo">Poner saldo inicial</button>` : money(r.cuenta), { sub: r.saldoIni == null ? "Falta el saldo que tenía la cuenta antes de la app" : `Saldo inicial ${fmt(r.saldoIni)} + transferencias − pagos por la cuenta` })}
+    ${finRow("Mercancía en inventario (a costo)", fmt(r.inv), { sub: "Hoy" })}
+    ${r.efGuardado < 0 ? `<div class="note" style="margin:6px 0">Se ha pagado en efectivo más de lo que se sacó de la caja: alguien puso plata de su bolsillo o falta registrar retiros.</div>` : ""}
+    ${r.entMes > r.comprasMes + 1000 ? `<div class="note" style="margin:6px 0">Este mes entró mercancía por ${fmt(r.entMes)} y hay compras registradas por ${fmt(r.comprasMes)}. Faltan ${fmt(r.entMes - r.comprasMes)} en compras: regístralas para saber con qué se pagaron.</div>` : ""}</div>`;
+  h += `<div class="box" style="padding:10px 14px"><h3>Proveedores por pagar</h3>${r.porPagar.length ? r.porPagar.map(([p, v]) => finRow(esc(p), fmt(v))).join("") + finRow("Total que se debe", fmt(sum(r.porPagar, x => x[1])), { b: true, top: true }) : `<div class="muted small" style="padding:6px 0">No hay deudas con proveedores registradas.</div>`}</div>`;
+  h += `<div class="box" style="padding:10px 14px"><h3>Socios</h3><div class="muted small" style="padding:0 0 6px">Plata que cada socio ha puesto (aportes y pagos de su bolsillo) y retiros de utilidades.</div>${r.socios.map(x => finRow(esc(x.sn), money(x.neto), { sub: `Puso ${fmt(x.puso)} · retiró ${fmt(x.saco)}` })).join("")}</div>`;
+  const movs = r.dmes.slice().sort((a, b) => (b.day || "").localeCompare(a.day || "") || (b.ts || 0) - (a.ts || 0));
+  h += `<div class="box" style="padding:10px 14px"><h3>Movimientos de ${esc(mesLabel(fin.mes))}</h3>${movs.length ? movs.map(x => `<div class="li"><div class="a"><b>${esc(FIN_TIPOS[x.tipo] || x.tipo)}${x.prov ? " · " + esc(x.prov) : x.cat ? " · " + esc(x.cat) : x.socio && ["aporte", "retiro"].includes(x.tipo) ? " · " + esc(x.socio) : ""}</b><span class="muted small">${esc(x.day)} · ${esc(x.by || "")}${x.pago ? " · " + esc(FIN_PAGOS[x.pago] || x.pago) + (x.pago === "socio" && x.socio ? " (" + esc(x.socio) + ")" : "") : x.medio ? " · " + (x.medio === "cuenta" ? "Cuenta / Nequi" : "Efectivo") : ""}${x.fact ? " · factura " + esc(x.fact) : ""}${x.nota ? " · " + esc(x.nota) : ""}</span></div><span class="num">${fmt(x.valor)}</span>${x.by === ME || ADMINS.includes(ME) ? `<button class="x" data-act="findel" data-id="${esc(x.id)}" aria-label="Borrar" style="margin-left:8px">✕</button>` : ""}</div>`).join("") : `<div class="muted small" style="padding:6px 0">Sin movimientos este mes.</div>`}</div>`;
+  el.innerHTML = h;
+}
+function finPagoSel(conCredito) {
+  return `<div class="field"><label>¿Con qué se pagó?</label><select id="fPago" onchange="document.getElementById('fSocW').style.display=this.value==='socio'?'':'none'">${Object.entries(FIN_PAGOS).filter(([k]) => conCredito || k !== "credito").map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>
+    <div class="field" id="fSocW" style="display:none"><label>¿Qué socio puso la plata?</label><select id="fSoc">${SOCIOS.map(x => `<option>${esc(x)}</option>`).join("")}</select></div>`;
+}
+function finModal(tipo) {
+  if (!isDueno() || !fin || !fin.data) return;
+  const provs = [...new Set(fin.data.docs.filter(d => d.prov).map(d => d.prov))].sort();
+  const fecha = `<div class="field"><label>Fecha</label><input id="fDay" type="date" value="${st.today}" max="${st.today}"></div>`;
+  const valor = l => `<div class="field"><label>${l}</label><input id="fVal" inputmode="numeric" placeholder="$0"></div>`;
+  const nota = `<div class="field"><label>Nota (opcional)</label><input id="fNota" maxlength="120"></div>`;
+  let body = "", title = FIN_TIPOS[tipo] || "";
+  if (tipo === "compra") body = `<div class="field"><label>Proveedor</label><input id="fProv" list="fProvL" autocomplete="off" placeholder="Ej: La Berraquera"><datalist id="fProvL">${provs.map(p => `<option value="${esc(p)}">`).join("")}</datalist></div>
+      <div class="field"><label>Número de factura (opcional)</label><input id="fFact"></div>${valor("Valor total de la factura")}${fecha}${finPagoSel(true)}${nota}
+      <p class="muted small">La mercancía igual se ingresa en Inventario → Entrada. Aquí queda cuánto costó y con qué se pagó.</p>`;
+  else if (tipo === "gasto") body = `<div class="field"><label>Tipo de gasto</label><select id="fCat">${FIN_GASTOS.map(g => `<option>${esc(g)}</option>`).join("")}</select></div>${valor("Valor")}${fecha}${finPagoSel(false)}${nota}
+      <p class="muted small">Los gastos pequeños del día (hielo, bolsas, almuerzo) van en el cierre de caja, no aquí.</p>`;
+  else if (tipo === "pagoprov") {
+    const r = finCalc(mesDe(st.today));
+    if (!r.porPagar.length) { toast("No hay deudas con proveedores registradas"); return; }
+    body = `<div class="field"><label>Proveedor</label><select id="fProv">${r.porPagar.map(([p, v]) => `<option value="${esc(p)}">${esc(p)} · debe ${fmt(v)}</option>`).join("")}</select></div>${valor("Valor que se pagó")}${fecha}${finPagoSel(false)}${nota}`;
+  } else if (tipo === "socio") { title = "Aporte o retiro de socio"; body = `<div class="field"><label>Movimiento</label><select id="fMov"><option value="aporte">Aporte: el socio puso plata</option><option value="retiro">Retiro: el socio sacó utilidades</option></select></div>
+      <div class="field"><label>Socio</label><select id="fSoc">${SOCIOS.map(x => `<option>${esc(x)}</option>`).join("")}</select></div>${valor("Valor")}${fecha}
+      <div class="field"><label>¿Por dónde?</label><select id="fMedio"><option value="efectivo">Efectivo</option><option value="cuenta">Cuenta / Nequi</option></select></div>${nota}`; }
+  else if (tipo === "saldo") body = `<p class="muted">Cuánta plata tenía la cuenta o Nequi del negocio antes de empezar a usar la app. Desde ahí se suman las transferencias y se restan los pagos.</p>${valor("Saldo de la cuenta")}${nota}`;
+  openModal(hd(title) + body + `<div class="row" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="finsave" data-id="${tipo}">Guardar</button></div>`);
+  const v = $("#fVal"); if (v) v.focus();
+}
+async function finSave(tipo) {
+  const val = digits(($("#fVal") || {}).value || ""), day = ($("#fDay") || {}).value || st.today, nota = (($("#fNota") || {}).value || "").trim();
+  if (!val) { toast("Escribe el valor"); $("#fVal").focus(); return; }
+  if (day > st.today) { toast("La fecha no puede ser futura"); return; }
+  const doc = { day, ts: Date.now(), by: ME, valor: val, nota };
+  if (tipo === "compra" || tipo === "pagoprov") { doc.prov = (($("#fProv") || {}).value || "").trim(); if (!doc.prov) { toast("Escribe el proveedor"); $("#fProv").focus(); return; } }
+  if (tipo === "compra") doc.fact = ($("#fFact").value || "").trim();
+  if (tipo === "gasto") doc.cat = $("#fCat").value;
+  if (["compra", "gasto", "pagoprov"].includes(tipo)) { doc.pago = $("#fPago").value; if (doc.pago === "socio") doc.socio = $("#fSoc").value; }
+  if (tipo === "socio") { tipo = $("#fMov").value; doc.socio = $("#fSoc").value; doc.medio = $("#fMedio").value; }
+  if (tipo === "pagoprov") { const deuda = (finCalc(mesDe(st.today)).porPagar.find(x => x[0] === doc.prov) || [0, 0])[1]; if (val > deuda) { toast("Es más de lo que se le debe (" + fmt(deuda) + ")"); return; } }
+  doc.tipo = tipo;
+  const id = Store.newId();
+  try { await Store.set("fin/" + id, doc); fin.data.docs.push(Object.assign({ id }, doc)); closeModal(); toast("Guardado"); renderFin(); }
+  catch (e) { writeErr(e); }
+}
+async function finDel(id) {
+  const x = fin && fin.data.docs.find(d => d.id === id); if (!x) return;
+  if (!confirm(`¿Borrar ${FIN_TIPOS[x.tipo] || "movimiento"} de ${fmt(x.valor)} del ${x.day}?`)) return;
+  try { await Store.del("fin/" + id); fin.data.docs = fin.data.docs.filter(d => d.id !== id); toast("Borrado"); renderFin(); }
+  catch (e) { writeErr(e); }
+}
+
 function renderAjustes() {
   const el = $("#ajustes"); if (!el) return;
-  let h = importBox() + impresoraBox() + camaraBox() + toolsHtml() + accesosBox();
+  let h = (isDueno() ? `<div class="box" style="padding-bottom:12px"><h3>Finanzas</h3><div class="muted small" style="padding:2px 0 10px">Utilidad del mes, dónde debería estar la plata, compras, gastos, proveedores por pagar y lo que ha puesto cada socio.</div><button class="btn pri block" data-act="finopen">Abrir Finanzas</button></div>` : "") + importBox() + impresoraBox() + camaraBox() + toolsHtml() + accesosBox();
   h += `<div class="box"><h3>Contraseñas</h3>${SOCIOS.concat(ADMINS, ENCARGADAS).map(s => `<div class="li"><div class="a"><b>${esc(s)}</b><span class="muted small">${pins[s] ? "Con contraseña" : "Sin contraseña todavía"}</span></div>${s === ME ? `<button class="linkbtn" data-act="mypin">Cambiar la mía</button>` : pins[s] ? `<button class="linkbtn" data-act="resetpin" data-id="${esc(s)}">Restablecer</button>` : ""}</div>`).join("")}</div>`;
   if (isDueno()) h += `<div class="box"><h3>Registro de movimientos</h3><div class="li"><div class="a"><b>Anulaciones y cambios de inventario</b><span class="muted small">Quién hizo cada cambio, cuándo y qué cambió. Solo lo ven los socios.</span></div><button class="linkbtn" data-act="regver">Ver registro</button></div></div>`;
   h += `<div class="box"><h3>Gastos fijos del mes</h3><div class="li"><div class="a"><b class="num">${fmt(metas().g)}</b><span class="muted small">Se usan para calcular la meta de ventas.</span></div><button class="linkbtn" data-act="gastos">Ver o editar</button></div></div>`;
@@ -2770,7 +2946,7 @@ function regLine(r) {
   else if (r.tipo === "cuenta") { det = `${esc(r.label)}${r.detalle ? "<br>" + esc(r.detalle) : ""}`; val = fmt(r.total); }
   else if (r.tipo === "turno") { det = `Contó ${fmt(r.contado || 0)}${r.diferencia ? " · diferencia " + fmt(r.diferencia) : " · completo"}${r.motivo ? " · " + esc(r.motivo) : ""}`; }
   else if (r.tipo === "cierre") { det = `Vendió ${fmt(r.total || 0)} · contó ${fmt(r.contado || 0)}${r.diferencia ? " · diferencia " + fmt(r.diferencia) : " · cuadró"}`; }
-  else if (r.tipo === "gaveta") { det = "Desde el botón de la gaveta"; }
+  else if (r.tipo === "gaveta") { det = r.motivo ? "Motivo: " + esc(r.motivo) : "Desde el botón de la gaveta"; }
   else if (r.tipo === "reapertura") { det = `Reapertura ${r.n} · base ${fmt(r.base || 0)}${r.motivo ? " · " + esc(r.motivo) : ""}`; }
   else if (r.tipo === "fiado") { det = `${esc(r.label)} · autorizó <b>${esc(r.autorizo || "")}</b>${r.detalle ? "<br>" + esc(r.detalle) : ""}`; val = fmt(r.total); }
   else if (r.tipo === "pagofiado") { det = `${esc(r.label)} · pagó después de ${r.diasDeuda || 0} día(s)`; val = fmt(r.total); }
@@ -3303,6 +3479,12 @@ document.addEventListener("click", async e => {
   }
   switch (a) {
     case "close": closeModal(); break;
+    case "finopen": showView("fin"); break;
+    case "finback": showView("ajustes"); break;
+    case "finmes": if (fin) { fin.mes = shiftMes(fin.mes, Number(id)); renderFin(); } break;
+    case "finnew": finModal(id); break;
+    case "finsave": finSave(id); break;
+    case "findel": finDel(id); break;
     case "domconf": domConfirmar(id); break;
     case "domrech": domRechazarModal(id); break;
     case "domrechok": domRechazar(id, el.dataset.m); break;
@@ -3348,7 +3530,8 @@ document.addEventListener("click", async e => {
     case "promo": promoPick(id); break;
     case "promoop": promoPickOpt(id); break;
     case "printlast": if (lastSale) { printSale(lastSale, true); toast("Imprimiendo recibo…"); const b = e.target.closest("button"); if (b) { b.disabled = true; b.textContent = "Recibo enviado a la impresora"; } } break;
-    case "hdrcajon": if (isSocio()) bridge({ accion: "cajon" }).then(() => { toast("Gaveta abierta"); logReg("gaveta", {}); }).catch(() => toast("No se pudo abrir: revisa XAMPP")); break;
+    case "hdrcajon": if (isSocio()) gavetaModal(); break;
+    case "gavok": { const m = el.dataset.m === "otro" ? ($("#gavOtro").value || "").trim() : el.dataset.m; if (!m) { toast("Escribe para qué la abres"); $("#gavOtro").focus(); break; } closeModal(); bridge({ accion: "cajon" }).then(() => { toast("Gaveta abierta"); logReg("gaveta", { motivo: m }); }).catch(() => toast("No se pudo abrir: revisa XAMPP")); break; }
     case "look": if (lo) { lo.estado = "ok"; loDraw(); } break;
     case "lodif": if (lo) { lo.estado = "dif"; loDraw(); setTimeout(() => $("#loCont").focus(), 50); } break;
     case "loconfirm": loConfirm(); break;
