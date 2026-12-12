@@ -748,7 +748,7 @@ function openDayModal() {
   if (!cur) lastCierre().then(c => {
     if (c && !esCuentaLocal()) c = Object.assign({}, c, { notas: "" });
     const box = $("#lastCz"); if (!box || !c) return;
-    box.innerHTML = `<div class="note" style="margin:0 0 12px">📋 <b>Cierre anterior</b>: ${esc(c.by)}, ${fechaHora(c.at)}${c.baseManana != null ? `<br>Dejó de base: <b>${fmt(c.baseManana)}</b>` : ""}${c.notas ? `<br>📝 <b>${esc(c.notas)}</b>` : ""}</div>`;
+    box.innerHTML = `<div class="note" style="margin:0 0 12px">📋 <b>Cierre anterior</b>: ${esc(c.by)}, ${fechaHora(c.at)}${c.baseManana != null ? `<br>Dejó de base: <b>${fmt(c.baseManana)}</b>` : ""}${c.notas ? `<br>📝 <b>${esc(c.notas)}</b>` : ""}${c.sinCerrarReapertura ? `<br>⚠️ Ese día se reabrió la caja y no se volvió a cerrar.` : ""}</div>`;
     openPrevBase = c.baseManana != null ? c.baseManana : null; drawOpenCmp();
   });
   openPrevBase = null;
@@ -2398,7 +2398,7 @@ function localOpenModal() {
     lo.prev = c && c.baseManana != null ? c : null;
     const box = $("#loPrev"); if (!box) return;
     if (!c) { box.innerHTML = `<div class="note">No hay un cierre anterior registrado. Cuenta la plata de la caja.</div>`; lo.estado = "dif"; loDraw(); return; }
-    box.innerHTML = `<div class="note">📋 <b>Cierre anterior</b>: ${esc(c.by)}, ${fechaHora(c.at)}${c.baseManana != null ? `<br>Quedó en caja: <b class="num" style="font-size:18px">${fmt(c.baseManana)}</b>` : ""}${c.notas ? `<br>📝 <b>${esc(c.notas)}</b>` : ""}</div>`;
+    box.innerHTML = `<div class="note">📋 <b>Cierre anterior</b>: ${esc(c.by)}, ${fechaHora(c.at)}${c.baseManana != null ? `<br>Quedó en caja: <b class="num" style="font-size:18px">${fmt(c.baseManana)}</b>` : ""}${c.notas ? `<br>📝 <b>${esc(c.notas)}</b>` : ""}${c.sinCerrarReapertura ? `<br>⚠️ Ese día se reabrió la caja y no se volvió a cerrar.` : ""}</div>`;
     if (!lo.prev) { lo.estado = "dif"; loDraw(); }
   });
 }
@@ -2985,6 +2985,8 @@ async function lastCierre() {
       if (Store.db) { const s = await Store.db.doc("turnos/" + day).get(); d = s.exists ? s.data() : null; }
       else d = Store._c("turnos").get(day) || null;
       if (d && d.cierre) return Object.assign({ day }, d.cierre);
+      // día reabierto y no vuelto a cerrar: vale el último cierre que sí se hizo ese día (antes se saltaba al día anterior)
+      if (d && d.cierresAnteriores && d.cierresAnteriores.length) return Object.assign({ day, sinCerrarReapertura: true }, d.cierresAnteriores[d.cierresAnteriores.length - 1]);
     } catch (e) { console.error(e); return null; }
   }
   return null;
