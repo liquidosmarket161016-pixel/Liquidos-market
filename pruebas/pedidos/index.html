@@ -232,7 +232,7 @@ function cartSheet() {
       <input id="ubic" style="margin-top:8px" placeholder="…o pega aquí el enlace de Google Maps" value="${esc(S.ubic && !/^https:\/\/maps\.google\.com\/\?q=/.test(S.ubic) ? S.ubic : "")}" maxlength="300"></div>
     <div class="sec" style="padding:18px 2px 0">¿Cómo vas a pagar?</div>
     <button class="opt ${S.pago === "transferencia" ? "on" : ""}" data-pago="transferencia"><span class="rd"></span><span><b>Transferencia ahora <span class="tag">RECOMENDADO</span></b><span class="muted small">Pagas y adjuntas el comprobante. Despachamos más rápido.</span></span></button>
-    ${S.pago === "transferencia" ? `<div class="box"><div class="muted small" style="margin-bottom:6px">Datos para transferir</div><div class="pay">${esc(S.cfg.pago || "Te enviamos los datos por WhatsApp.")}</div>
+    ${S.pago === "transferencia" ? `<div class="box"><div class="muted small" style="margin-bottom:6px">Datos para transferir</div>${S.cfg.llave ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px"><div><span class="muted small">Llave</span><div class="num" style="font-size:20px;font-weight:800;letter-spacing:.03em">${esc(S.cfg.llave)}</div></div><button class="btn" style="width:auto;padding:10px 14px" data-copy="${esc(S.cfg.llave)}">Copiar</button></div>` : ""}<div class="pay">${esc(S.cfg.pago || "Te enviamos los datos por WhatsApp.")}</div><div class="muted small" style="margin-top:6px">Total a transferir: <b class="num">${fmt(total())}</b></div>
       <div class="field" id="f-comp" style="margin-bottom:0"><label>Comprobante de pago</label><label class="btn ${S.comp ? "" : "pri"}" for="compIn" style="cursor:pointer">${S.comp ? "📎 Cambiar comprobante" : "📎 Adjuntar foto del comprobante"}</label><input id="compIn" type="file" accept="image/*" style="display:none"><div class="e">Adjunta la foto o captura del comprobante</div>${S.comp ? `<img class="thumb" src="${S.comp}" alt="Comprobante">` : ""}</div></div>` : ""}
     <button class="opt ${S.pago === "contraentrega" ? "on" : ""}" data-pago="contraentrega"><span class="rd"></span><span><b>Pago al recibir</b><span class="muted small">En efectivo o transferencia cuando llegue el domiciliario.</span></span></button>
     <label class="chk" id="f-mayor"><input type="checkbox" id="mayor" ${keep.mayor ? "checked" : ""}><span>Confirmo que soy <b>mayor de edad</b>. Al recibir, el domiciliario puede pedir la cédula.</span></label>
@@ -314,6 +314,7 @@ async function send() {
 document.addEventListener("click", e => {
   const t = e.target.closest("button,[data-x]"); if (!t) return;
   if (t.dataset.cat != null) { S.cat = t.dataset.cat || null; S.q = ""; const q = $("#q"); if (q) q.value = ""; renderChips(); renderList(); window.scrollTo({ top: $("#app").offsetTop - 4, behavior: "smooth" }); return; }
+  if (t.dataset.copy) { const v = t.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast("Llave copiada ✓")).catch(() => prompt("Copia la llave:", v)); return; }
   if (t.dataset.p) { change(t.dataset.p, 1); return; }
   if (t.dataset.m) { change(t.dataset.m, -1); return; }
   if (t.dataset.x) { closeSheet(); return; }

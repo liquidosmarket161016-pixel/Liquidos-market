@@ -2672,14 +2672,15 @@ function toolsHtml() {
 // La app publica en web/catalogo lo que hay disponible (sin cantidades ni costos). Los clientes piden desde
 // /pedidos/ y el pedido llega a webpedidos. Al confirmarlo se vuelve una cuenta normal "🛵 Nombre #1234" y se cobra en Cuentas.
 const WEB_URL = "https://liquidosmarket161016-pixel.github.io/Liquidos-market/" + (ENV === "prod" ? "" : "pruebas/") + "pedidos/";
-const WEB_CFG_DEF = { abierta: true, wa: "", pago: "", zona: "Ciudad Meléndez y alrededores", minimo: 0, ocultas: ["Varios"] };
+const WEB_CFG_DEF = { abierta: true, wa: "3206364169", llave: "0078689882", pago: "Bre-B o Bancolombia\nA nombre de LÍQUIDOS MARKET (Daniela Alejandra)", zona: "Ciudad Meléndez y alrededores", minimo: 20000, ocultas: [] };
 let webCat = null, webCatLoaded = false, webPed = [], webPedLoaded = false, webSeen = new Set(), webPubT = null, webPubBusy = false;
 const canDomis = () => !!ME && canCaja() && !isDemo();
-const webCfg = () => Object.assign({}, WEB_CFG_DEF, (webCat && webCat.cfg) || {});
+// solo vale lo que un socio guardó a mano; lo que publicó la app sola se reemplaza por los valores por defecto
+const webCfg = () => Object.assign({}, WEB_CFG_DEF, (webCat && webCat.cfg && webCat.cfg.editado) ? webCat.cfg : {});
 function webSnapshot(cfg) {
   const oc = new Set(cfg.ocultas || []), out = [];
   for (const p of st.catalog) {
-    if (!p || !p.p || p.ver || p.web === false || oc.has(p.cat)) continue;
+    if (!p || !p.p || p.ver || p.web === false || oc.has(p.cat) || /interno/i.test(p.n)) continue;
     const s = st.stock[p.id], q = s && s.q != null ? s.q : null;
     const mainOk = q === null || q >= 1;
     const altOk = !!(p.alt && p.alt.p && p.alt.l && (q === null || q >= stockK(p, p.alt.l)));
@@ -2856,6 +2857,7 @@ function webCfgModal() {
   openModal(hd("Página de pedidos", "Lo que ve el cliente. Los productos y precios se toman solos del inventario.") +
     `<label class="li" style="cursor:pointer"><div class="a"><b>Recibir pedidos</b><span class="muted small">Si lo apagas, la página dice que en este momento no hay servicio.</span></div><input type="checkbox" id="wAb" ${c.abierta !== false ? "checked" : ""} style="width:22px;height:22px"></label>
      <div class="field"><label>WhatsApp que recibe los pedidos</label><input id="wWa" inputmode="numeric" value="${esc(c.wa)}" placeholder="300 123 4567"></div>
+     <div class="field"><label>Llave Bre-B (el cliente la puede copiar)</label><input id="wLlave" value="${esc(c.llave || "")}" placeholder="Ej: 0078689882"></div>
      <div class="field"><label>Datos para transferir (los ve el cliente)</label><textarea id="wPago" rows="4" placeholder="Nequi: 300 123 4567 · a nombre de …&#10;Bancolombia ahorros: …">${esc(c.pago)}</textarea></div>
      <div class="field"><label>Zona de domicilio gratis</label><input id="wZona" value="${esc(c.zona)}"></div>
      <div class="field"><label>Pedido mínimo (0 = sin mínimo)</label><input id="wMin" inputmode="numeric" value="${c.minimo || 0}"></div>
@@ -2864,7 +2866,7 @@ function webCfgModal() {
      <div class="row" style="margin-top:12px"><button class="btn" data-act="close">Volver</button><button class="btn pri" data-act="domcfgok">Guardar</button></div>`);
 }
 async function webCfgSave() {
-  const cfg = { abierta: $("#wAb").checked, wa: $("#wWa").value.replace(/\D/g, ""), pago: $("#wPago").value.trim().slice(0, 400), zona: $("#wZona").value.trim().slice(0, 80) || WEB_CFG_DEF.zona, minimo: digits($("#wMin").value), ocultas: [...document.querySelectorAll(".wOc:checked")].map(x => x.value) };
+  const cfg = { editado: true, abierta: $("#wAb").checked, wa: $("#wWa").value.replace(/\D/g, ""), llave: $("#wLlave").value.trim().slice(0, 40), pago: $("#wPago").value.trim().slice(0, 400), zona: $("#wZona").value.trim().slice(0, 80) || WEB_CFG_DEF.zona, minimo: digits($("#wMin").value), ocultas: [...document.querySelectorAll(".wOc:checked")].map(x => x.value) };
   if (cfg.wa && cfg.wa.length < 10) { toast("El WhatsApp debe tener 10 dígitos"); return; }
   webPubBusy = false; await webPublish(cfg); closeModal(); renderAll(); toast("Página de pedidos actualizada");
 }
