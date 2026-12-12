@@ -1996,6 +1996,86 @@ function bcModal(pid) {
   const i = $("#bc_in"); i.focus();
   i.addEventListener("scanned", e => { i.value = e.detail; assignCode(pid, ($("#sheet [data-act=bcw].on") || { dataset: { id: "main" } }).dataset.id, e.detail); });
 }
+/* ---------- completar códigos: escanear seguido los productos que faltan ---------- */
+const bcMulti = p => /sabores/i.test(p.n);
+const bcNeedsAlt = p => p.sub === "Cervezas" && p.alt && !(p.alt.bc || []).length;
+function bcQueue() {
+  const ci = c => { const i = TABS.indexOf(c); return i < 0 ? 99 : i; }, beer = p => p.sub === "Cervezas" ? 0 : 1;
+  return st.catalog.filter(p => (!p.nobc && !(p.bc || []).length) || bcNeedsAlt(p))
+    .sort((a, b) => beer(a) - beer(b) || ci(a.cat) - ci(b.cat) || a.n.localeCompare(b.n, "es"));
+}
+let BF = null;
+function bcFillModal() {
+  if (!isSocio()) return;
+  BF = null;
+  const q = bcQueue(), no = st.catalog.filter(p => p.nobc);
+  const grp = {}; for (const p of q) { const g = p.sub === "Cervezas" ? "Cervezas" : p.cat; (grp[g] = grp[g] || []).push(p); }
+  openModal(hd("Completar códigos", q.length ? `Faltan <b>${q.length}</b>. Ten el lector listo y los productos a la mano.` : "No falta ningún código.") +
+    (q.length ? `<button class="btn pri block" data-act="bcgo" data-id="${esc(q[0].id)}">Empezar a escanear</button>` : "") +
+    Object.entries(grp).map(([g, ps]) => `<h3 class="muted small" style="margin:14px 0 4px;letter-spacing:.06em">${esc(g.toUpperCase())} · ${ps.length}</h3>` +
+      ps.map(p => `<button class="li" style="width:100%;text-align:left" data-act="bcgo" data-id="${esc(p.id)}"><div class="a"><b>${esc(vlabel(p.n, p.ml || ""))}</b><span class="muted small">${!(p.bc || []).length && !p.nobc ? "Sin código" : ""}${!(p.bc || []).length && !p.nobc && bcNeedsAlt(p) ? " · " : ""}${bcNeedsAlt(p) ? "Falta el del " + esc(p.alt.l.toLowerCase()) : ""}</span></div><span class="muted">›</span></button>`).join("")).join("") +
+    (no.length ? `<h3 class="muted small" style="margin:16px 0 4px;letter-spacing:.06em">NO LLEVAN CÓDIGO · ${no.length}</h3>` + no.map(p => `<div class="li"><div class="a"><span>${esc(p.n)}</span></div><button class="linkbtn" data-act="bcsi" data-id="${esc(p.id)}">Sí lleva</button></div>`).join("") : "") +
+    `<button class="btn block" style="margin-top:14px" data-act="close">Cerrar</button>`);
+}
+function bcFillGo(pid) {
+  const q = bcQueue(); const p = prodById(pid); if (!p) return;
+  BF = { pid, step: (!(p.bc || []).length && !p.nobc) ? "main" : "alt", msg: "", saved: 0, skipped: new Set(BF ? BF.skipped : []) };
+  bcFillDraw();
+}
+function bcFillDraw() {
+  const p = prodById(BF.pid); if (!p) return bcFillModal();
+  const q = bcQueue(), pos = q.findIndex(x => x.id === p.id), alt = BF.step === "alt";
+  const what = alt ? `Código del <b>${esc(p.alt.l.toLowerCase())}</b>` : bcMulti(p) && (p.bc || []).length ? "Código de <b>otro sabor</b>" : "Código de la <b>unidad</b>";
+  openModal(`<div class="muted small" style="margin-bottom:6px">Faltan ${q.length}${pos >= 0 ? ` · vas en el ${pos + 1}` : ""}</div>
+    <div class="h1" style="font-size:22px;line-height:1.2">${esc(vlabel(p.n, alt ? p.alt.l : (p.ml || "")))}</div>
+    <div class="muted small" style="margin:4px 0 12px">${esc(p.sub || p.cat)}${(p.bc || []).length ? ` · ya tiene ${(p.bc || []).length} código${(p.bc || []).length > 1 ? "s" : ""}` : ""}</div>
+    <div class="field"><label>${what}: escanéalo ahora</label><input id="bf_in" data-scan="raw" inputmode="numeric" autocomplete="off" placeholder="Esperando el lector…"></div>
+    <div id="bf_msg" class="small" style="min-height:20px;margin:-4px 0 8px">${BF.msg || ""}</div>
+    <div class="row" style="gap:8px"><button class="btn" data-act="bcskip">Saltar</button>${!alt && !(p.bc || []).length ? `<button class="btn" data-act="bcno" data-id="${esc(p.id)}">No lleva código</button>` : ""}<button class="btn pri" data-act="bcman">Guardar</button></div>
+    ${bcMulti(p) && !alt && (p.bc || []).length ? `<button class="btn block" style="margin-top:8px" data-act="bcnext">No hay más sabores · Siguiente</button>` : ""}
+    <button class="linkbtn" style="margin-top:12px" data-act="bcfill">Ver la lista</button>`);
+  const i = $("#bf_in"); i.focus();
+  i.addEventListener("scanned", e => { i.value = e.detail; bcFillSave(e.detail); });
+}
+async function bcFillSave(code) {
+  if (!BF) return;
+  const p = prodById(BF.pid), which = BF.step === "alt" ? "alt" : "main";
+  const own = codeOwner(code, null);
+  if (own) {
+    const mismo = own.p.id === p.id && own.alt === (which === "alt");
+    BF.msg = mismo ? "⚠️ Ese código ya está en este producto." : `⚠️ Ese código ya es de <b>${esc(vlabel(own.p.n, own.alt ? own.p.alt.l : (own.p.ml || "")))}</b>. Revisa que sea el producto correcto.`;
+    bcFillDraw(); return;
+  }
+  const list = st.catalog.map(x => {
+    if (x.id !== p.id) return x;
+    const d = JSON.parse(JSON.stringify(x));
+    if (which === "alt") d.alt.bc = [...new Set([...(d.alt.bc || []), code])]; else { d.bc = [...new Set([...(d.bc || []), code])]; delete d.nobc; }
+    return d;
+  });
+  if (!(await saveCatalog(list, "Código guardado", true))) return;
+  logReg("producto", { label: `Código ${code} en ${which === "alt" ? p.alt.l + " de " : ""}${p.n}` });
+  BF.saved++;
+  const np = prodById(p.id);
+  if (which === "main" && bcNeedsAlt(np)) { BF.step = "alt"; BF.msg = `✓ Guardado. Ahora el del ${esc(np.alt.l.toLowerCase())}.`; bcFillDraw(); return; }
+  if (which === "main" && bcMulti(np)) { BF.msg = "✓ Guardado. Si hay otro sabor, escanéalo; si no, toca Siguiente."; bcFillDraw(); return; }
+  BF.msg = "✓ Guardado"; bcFillNext(false);
+}
+function bcFillNext(skip) {
+  if (!BF) return;
+  if (skip) BF.skipped.add(BF.pid);
+  const q = bcQueue().filter(x => !BF.skipped.has(x.id) && x.id !== BF.pid);
+  if (!q.length) { const n = BF.saved; BF = null; closeModal(); toast(n ? `Listo: ${n} código${n > 1 ? "s" : ""} guardado${n > 1 ? "s" : ""}` : "No quedan más por ahora"); renderAll(); return; }
+  const msg = BF.msg && BF.msg.startsWith("✓") ? BF.msg : "";
+  const p = q[0]; BF.pid = p.id; BF.step = (!(p.bc || []).length && !p.nobc) ? "main" : "alt"; BF.msg = msg;
+  bcFillDraw();
+}
+async function bcNoCode(pid, no) {
+  const p = prodById(pid); if (!p) return;
+  const list = st.catalog.map(x => { if (x.id !== pid) return x; const d = Object.assign({}, x); if (no) d.nobc = true; else delete d.nobc; return d; });
+  if (!(await saveCatalog(list, no ? `${p.n}: no lleva código` : `${p.n} vuelve a la lista`, true))) return;
+  logReg("producto", { label: no ? `${p.n} marcado como "no lleva código"` : `${p.n} vuelve a necesitar código` });
+  if (no && BF) { BF.msg = ""; bcFillNext(false); } else bcFillModal();
+}
 function scanTestModal() {
   openModal(hd("Probar el lector", "Escanea cualquier producto. Aquí ves lo que llega.") + `
     <div class="note">Si el lector es Bluetooth, primero emparéjalo en Ajustes del celular. Los códigos deben aparecer aquí solos, sin tocar ningún campo.</div>
@@ -2583,7 +2663,7 @@ function promosDeVenta(items) {
 /* ---------- Ajustes ---------- */
 function toolsHtml() {
   let h = "";
-  if (FEAT_BARCODE) h += `<div class="box"><h3>Lector de códigos</h3><div class="li"><div class="a"><b>${st.catalog.filter(p => (p.bc || []).length).length} de ${st.catalog.length} productos con código</b><span class="muted small">Prueba que el lector esté leyendo bien.</span></div><button class="linkbtn" data-act="scantest">Probar lector</button></div></div>`;
+  if (FEAT_BARCODE) { const bq = bcQueue(); h += `<div class="box"><h3>Lector de códigos</h3><div class="li"><div class="a"><b>${st.catalog.filter(p => (p.bc || []).length).length} de ${st.catalog.filter(p => !p.nobc).length} productos con código</b><span class="muted small">Prueba que el lector esté leyendo bien.</span></div><button class="linkbtn" data-act="scantest">Probar lector</button></div>${isSocio() ? `<div class="li"><div class="a"><b>${bq.length ? `Faltan ${bq.length} por completar` : "Todos los códigos completos ✓"}</b><span class="muted small">Escanea uno tras otro los productos sin código y los sixpacks sin código.</span></div>${bq.length ? `<button class="linkbtn" data-act="bcfill">Completar códigos</button>` : ""}</div>` : ""}</div>`; }
   if (ENV === "pruebas" && !FB) h += `<div class="box"><h3>Impresora (prueba en Claude)</h3><div class="li"><div class="a"><span class="muted small">Prueba si la app puede imprimir desde este computador.</span></div><button class="linkbtn" data-act="printtest">Probar impresora</button></div></div>`;
   return h;
 }
@@ -3521,6 +3601,13 @@ document.addEventListener("click", async e => {
   }
   switch (a) {
     case "close": closeModal(); break;
+    case "bcfill": bcFillModal(); break;
+    case "bcgo": bcFillGo(id); break;
+    case "bcskip": bcFillNext(true); break;
+    case "bcnext": bcFillNext(false); break;
+    case "bcno": bcNoCode(id, true); break;
+    case "bcsi": bcNoCode(id, false); break;
+    case "bcman": { const v = ($("#bf_in").value || "").trim(); if (v.length < 3) { toast("Escanea o escribe el código"); break; } bcFillSave(v); break; }
     case "finopen": showView("fin"); break;
     case "finback": showView("ajustes"); break;
     case "finmes": if (fin) { fin.mes = shiftMes(fin.mes, Number(id)); renderFin(); } break;
