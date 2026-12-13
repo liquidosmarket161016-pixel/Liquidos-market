@@ -2692,9 +2692,23 @@ function webSnapshot(cfg) {
     out.push(x);
   }
   const ci = c => { const i = TABS.indexOf(c); return i < 0 ? 99 : i; }, si = s => { const i = SUBS.indexOf(s); return i < 0 ? 99 : i; };
-  return out.sort((a, b) => ci(a.cat) - ci(b.cat) || si(a.sub) - si(b.sub) || a.n.localeCompare(b.n, "es"));
+  // dentro de cada categoría: primero los grupos y productos que más se venden (últimos 30 días)
+  const rk = x => webRank[x.id] || 0, grp = x => x.cat === "Licor" && x.sub ? x.sub : x.cat, gs = {};
+  for (const x of out) gs[grp(x)] = (gs[grp(x)] || 0) + rk(x);
+  return out.sort((a, b) => ci(a.cat) - ci(b.cat) || (gs[grp(b)] - gs[grp(a)]) || si(a.sub) - si(b.sub) || rk(b) - rk(a) || a.n.localeCompare(b.n, "es"));
+}
+let webRank = {}, webRankAt = 0;
+async function webRankLoad() {
+  if (Date.now() - webRankAt < 3600e3) return;
+  webRankAt = Date.now();
+  try {
+    const ds = await rangeGet("dias", shiftDay(st.today, -30), st.today), r = {};
+    for (const d of ds) for (const p of Object.values(d.products || {})) if (p.pid) r[p.pid] = (r[p.pid] || 0) + (p.q || 0) * (p.v === "Sixpack" ? 6 : 1);
+    webRank = r; webSchedule();
+  } catch (e) { webRankAt = 0; console.error("ranking", e); }
 }
 function webSchedule() {
+  if (canDomis() && webCatLoaded) webRankLoad();
   if (!canDomis() || !webCatLoaded || !st.catalog.length || (FB && !st.confirmed)) return;
   clearTimeout(webPubT); webPubT = setTimeout(() => webPublish(), 4000);
 }
