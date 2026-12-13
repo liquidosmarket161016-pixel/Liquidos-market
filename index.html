@@ -614,6 +614,7 @@ function renderAll() {
   if (st.view === "historial" && !histBusy) renderHist();
   renderTurno();
   fixCigarrillos();
+  domAutoEntregado();
   if (modalRefresh) modalRefresh();
   webSchedule();
 }
@@ -2672,14 +2673,15 @@ function toolsHtml() {
 // La app publica en web/catalogo lo que hay disponible (sin cantidades ni costos). Los clientes piden desde
 // /pedidos/ y el pedido llega a webpedidos. Al confirmarlo se vuelve una cuenta normal "🛵 Nombre #1234" y se cobra en Cuentas.
 const WEB_URL = "https://liquidosmarket161016-pixel.github.io/Liquidos-market/" + (ENV === "prod" ? "" : "pruebas/") + "pedidos/";
-const WEB_CFG_DEF = { abierta: true, wa: "", pago: "", zona: "Ciudad Meléndez y alrededores", minimo: 0, ocultas: ["Varios"] };
+const WEB_CFG_DEF = { abierta: true, wa: "3206364169", llave: "0078689882", pago: "Bre-B o Bancolombia\nA nombre de LÍQUIDOS MARKET (Daniela Alejandra)", zona: "Ciudad Meléndez y alrededores", minimo: 20000, ocultas: [] };
 let webCat = null, webCatLoaded = false, webPed = [], webPedLoaded = false, webSeen = new Set(), webPubT = null, webPubBusy = false;
 const canDomis = () => !!ME && canCaja() && !isDemo();
-const webCfg = () => Object.assign({}, WEB_CFG_DEF, (webCat && webCat.cfg) || {});
+// solo vale lo que un socio guardó a mano; lo que publicó la app sola se reemplaza por los valores por defecto
+const webCfg = () => Object.assign({}, WEB_CFG_DEF, (webCat && webCat.cfg && webCat.cfg.editado) ? webCat.cfg : {});
 function webSnapshot(cfg) {
   const oc = new Set(cfg.ocultas || []), out = [];
   for (const p of st.catalog) {
-    if (!p || !p.p || p.ver || p.web === false || oc.has(p.cat)) continue;
+    if (!p || !p.p || p.ver || p.web === false || oc.has(p.cat) || /interno/i.test(p.n)) continue;
     const s = st.stock[p.id], q = s && s.q != null ? s.q : null;
     const mainOk = q === null || q >= 1;
     const altOk = !!(p.alt && p.alt.p && p.alt.l && (q === null || q >= stockK(p, p.alt.l)));
@@ -2691,9 +2693,23 @@ function webSnapshot(cfg) {
     out.push(x);
   }
   const ci = c => { const i = TABS.indexOf(c); return i < 0 ? 99 : i; }, si = s => { const i = SUBS.indexOf(s); return i < 0 ? 99 : i; };
-  return out.sort((a, b) => ci(a.cat) - ci(b.cat) || si(a.sub) - si(b.sub) || a.n.localeCompare(b.n, "es"));
+  // dentro de cada categoría: primero los grupos y productos que más se venden (últimos 30 días)
+  const rk = x => webRank[x.id] || 0, grp = x => x.cat === "Licor" && x.sub ? x.sub : x.cat, gs = {};
+  for (const x of out) gs[grp(x)] = (gs[grp(x)] || 0) + rk(x);
+  return out.sort((a, b) => ci(a.cat) - ci(b.cat) || (gs[grp(b)] - gs[grp(a)]) || si(a.sub) - si(b.sub) || rk(b) - rk(a) || a.n.localeCompare(b.n, "es"));
+}
+let webRank = {}, webRankAt = 0;
+async function webRankLoad() {
+  if (Date.now() - webRankAt < 3600e3) return;
+  webRankAt = Date.now();
+  try {
+    const ds = await rangeGet("dias", shiftDay(st.today, -30), st.today), r = {};
+    for (const d of ds) for (const p of Object.values(d.products || {})) if (p.pid) r[p.pid] = (r[p.pid] || 0) + (p.q || 0) * (p.v === "Sixpack" ? 6 : 1);
+    webRank = r; webSchedule();
+  } catch (e) { webRankAt = 0; console.error("ranking", e); }
 }
 function webSchedule() {
+  if (canDomis() && webCatLoaded) webRankLoad();
   if (!canDomis() || !webCatLoaded || !st.catalog.length || (FB && !st.confirmed)) return;
   clearTimeout(webPubT); webPubT = setTimeout(() => webPublish(), 4000);
 }
@@ -2730,17 +2746,17 @@ function avisoPedido(d) {
       o.start(C.currentTime + t); o.stop(C.currentTime + t + 0.18); });
   } catch (e) {}
 }
-const DOM_EST = { nuevo: "🟡 Nuevo · por confirmar", confirmado: "🟢 Confirmado · alistando", enviado: "🛵 En camino" };
+const DOM_EST = { nuevo: "🟡 Nuevo · falta pedir confirmación", porconfirmar: "🟠 Esperando respuesta del cliente", confirmado: "🟢 Confirmado · alistando", enviado: "🛵 En camino" };
 function domPrecio(it) {
   const pr = st.catalog.find(p => p.id === it.id); if (!pr) return null;
   return it.a ? (pr.alt && pr.alt.p) || null : pr.p;
 }
 function domTotalActual(d) { let t = 0; for (const it of d.items || []) { const p = domPrecio(it); if (p == null) return null; t += p * it.q; } return t; }
-function webShareText() { const c = webCfg(); return `🛵 *Líquidos Market a domicilio*\nMira lo que tenemos disponible, con precios, y arma tu pedido aquí 👇\n${WEB_URL}\n\nDomicilio gratis en ${c.zona}.`; }
+function webShareText() { const c = webCfg(); return `*Haz tu pedido aquí*\nProductos disponibles con precio y domicilio gratis en ${c.zona}.\n${WEB_URL}`; }
 async function webCopy() { try { await navigator.clipboard.writeText(webShareText()); toast("Mensaje con el link copiado. Pégalo en WhatsApp."); } catch (e) { prompt("Copia este mensaje:", webShareText()); } }
 async function webShare() { const t = webShareText(); if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e && e.name === "AbortError") return; } } window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); }
 // La página de pedidos se activa en la principal cuando las reglas de Firestore estén publicadas
-const DOMIS_ACTIVO = ENV !== "prod";
+const DOMIS_ACTIVO = true;
 function domisEnProceso() {
   return `<div class="sec"><div class="h1">Domicilios</div><div class="muted small">Pedidos a domicilio desde el celular del cliente</div></div>
   <div class="box" style="padding:14px"><div style="font-size:34px">🛵</div><h3 style="margin-top:6px">En proceso de activación</h3>
@@ -2767,21 +2783,12 @@ function renderDomis() {
     h += `<div class="box" style="padding:12px 14px;${d.estado === "nuevo" ? "border-color:#fff" : ""}">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b style="font-size:16px">#${esc(d.cod)} · ${esc(d.nombre)}</b><b class="num" style="font-size:16px">${fmt(d.total)}</b></div>
       <div class="muted small" style="margin:3px 0 8px">${hora(d.ts)} · ${DOM_EST[d.estado] || esc(d.estado)}</div>
-      <div class="small" style="margin-bottom:6px">${d.pago === "transferencia" ? `💳 <b>Transferencia</b> · ${d.comp ? "envió comprobante" : "sin comprobante"}` : "💵 <b>Paga al recibir</b>"}</div>
+      <div class="small" style="margin-bottom:6px">${domPagoLinea(d)}</div>${domAlertas(d)}
       <div class="small">🏠 ${esc(d.dir)}${d.indic ? `<br>📝 ${esc(d.indic)}` : ""}<br>📱 ${esc(d.tel)}</div>
       <div style="margin:10px 0;border-top:1px solid var(--line);padding-top:8px">${(d.items || []).map(it => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span>${it.q} × ${esc(it.n)}${it.v ? ` <span class="muted">· ${esc(it.v)}</span>` : ""}</span><span class="num">${fmt(it.p * it.q)}</span></div>`).join("")}</div>
       ${cambio ? `<div class="note" style="margin:6px 0">⚠️ ${tAct === null ? "Un producto del pedido ya no está en el catálogo." : `Los precios cambiaron desde que pidió: hoy suma <b>${fmt(tAct)}</b>. La cuenta se arma con los precios de hoy.`}</div>` : ""}
       ${tab ? `<div class="note" style="margin:6px 0">Está en Cuentas como <b>${esc(tab.name)}</b>. Cóbrala ahí${d.pago === "transferencia" ? " con <b>Transferencia</b>" : ""}. <button class="linkbtn" data-act="domcuenta" data-id="${esc(tab.id)}">Abrir cuenta</button></div>` : ""}
-      <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
-        ${d.comp ? `<button class="btn" data-act="domcomp" data-id="${esc(d.id)}">Ver comprobante</button>` : ""}
-        <button class="btn" data-act="domwa" data-id="${esc(d.id)}">WhatsApp</button>
-        ${d.ubic ? `<a class="btn" href="${esc(d.ubic)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Mapa</a>` : ""}
-      </div>
-      <div class="row" style="gap:8px;margin-top:8px">
-        ${d.estado === "nuevo" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Rechazar</button><button class="btn pri" data-act="domconf" data-id="${esc(d.id)}">Confirmar pedido</button>` : ""}
-        ${d.estado === "confirmado" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Cancelar</button><button class="btn pri" data-act="domenv" data-id="${esc(d.id)}">Salió a entregar</button>` : ""}
-        ${d.estado === "enviado" ? `<button class="btn pri" data-act="domentr" data-id="${esc(d.id)}">Entregado</button>` : ""}
-      </div></div>`;
+      ${domBotones(d)}</div>`;
   }
   el.innerHTML = h + `</div>`;
 }
@@ -2789,11 +2796,232 @@ function waCliente(d, msg) { const n = String(d.tel || "").replace(/\D/g, ""); r
 function domWa(id) { const d = webPed.find(x => x.id === id); if (d) window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, te escribimos de Líquidos Market por tu pedido #${d.cod}.`), "_blank"); }
 function domComp(id) {
   const d = webPed.find(x => x.id === id); if (!d || !d.comp) return;
-  openModal(hd("Comprobante #" + esc(d.cod), `${esc(d.nombre)} · pedido por ${fmt(d.total)}`) + `<img src="${d.comp}" alt="Comprobante" style="width:100%;border-radius:12px;display:block"><p class="muted small" style="margin:10px 0">Revisa en la app del banco o Nequi que la plata sí llegó antes de despachar.</p><button class="btn block" data-act="close">Listo</button>`);
+  openModal(hd("Comprobante #" + esc(d.cod), `${esc(d.nombre)} · pedido por ${fmt(d.total)}`) + `<img src="${d.comp}" alt="Comprobante" data-zoom="1" style="width:100%;border-radius:12px;display:block;cursor:zoom-in"><div class="muted small" style="text-align:center;margin-top:4px">Toca la imagen para hacer zoom</div><p class="muted small" style="margin:10px 0">Revisa en la app del banco o Nequi que la plata sí llegó antes de despachar.</p><button class="btn block" data-act="close">Listo</button>`);
 }
 async function domGuardar(d, cambios) { const { id, ...rest } = d; await Store.set("webpedidos/" + id, Object.assign({}, rest, cambios)); }
+/* ---- pagos de domicilios: transferencia verificada, efectivo o mezcla ---- */
+const domRecibido = d => sum(d.verifs || [], v => v.monto || 0);
+const domTot = d => { const t = domTotalActual(d); return t == null ? d.total : t; };
+const domFalta = d => domTot(d) - domRecibido(d);
+function domHash(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + "-" + str.length; }
+// visor a pantalla completa con zoom (botones, rueda del mouse o dos dedos)
+function domZoom(src) {
+  let z = 1; const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column";
+  ov.innerHTML = `<div style="display:flex;gap:8px;justify-content:flex-end;padding:10px;background:#111"><button class="btn" data-z="-1" style="width:56px">−</button><button class="btn" data-z="0" style="width:72px">100%</button><button class="btn" data-z="1" style="width:56px">+</button><button class="btn pri" data-z="x" style="width:56px">✕</button></div>
+    <div id="zWrap" style="flex:1;overflow:auto;touch-action:pan-x pan-y pinch-zoom;display:flex"><img src="${src}" style="margin:auto;max-width:none;width:100%;transition:width .15s"></div>`;
+  document.body.appendChild(ov);
+  const img = ov.querySelector("img"), set = v => { z = Math.min(5, Math.max(1, v)); img.style.width = (z * 100) + "%"; ov.querySelector('[data-z="0"]').textContent = Math.round(z * 100) + "%"; };
+  ov.addEventListener("click", e => { const b = e.target.closest("[data-z]"); if (!b) { if (e.target === img) set(z >= 2.5 ? 1 : z + 1); return; } e.stopPropagation(); const v = b.dataset.z; if (v === "x") ov.remove(); else if (v === "0") set(1); else set(z + Number(v) * 0.5); });
+  const wr = ov.querySelector("#zWrap");
+  wr.addEventListener("wheel", e => { e.preventDefault(); set(z + (e.deltaY < 0 ? 0.25 : -0.25)); }, { passive: false });
+  let pin = null; // pellizcar con dos dedos en el celular
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  wr.addEventListener("touchstart", e => { if (e.touches.length === 2) pin = { d: dist(e.touches), z }; }, { passive: true });
+  wr.addEventListener("touchmove", e => { if (pin && e.touches.length === 2) { e.preventDefault(); set(pin.z * dist(e.touches) / pin.d); } }, { passive: false });
+  wr.addEventListener("touchend", () => { if (pin) setTimeout(() => { pin = null; }, 50); });
+  let drag = null; // arrastrar con el mouse para moverse por la imagen
+  wr.addEventListener("mousedown", e => { drag = { x: e.clientX, y: e.clientY, l: wr.scrollLeft, t: wr.scrollTop, m: false }; e.preventDefault(); });
+  wr.addEventListener("mousemove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.m = true; wr.scrollLeft = drag.l - dx; wr.scrollTop = drag.t - dy; });
+  wr.addEventListener("mouseup", e => { if (drag && drag.m) e.stopPropagation(); setTimeout(() => { drag = null; }, 0); }, true);
+  wr.addEventListener("click", e => { if (drag && drag.m) e.stopPropagation(); }, true);
+}
+document.addEventListener("click", e => { const im = e.target.closest && e.target.closest("img[data-zoom]"); if (im) { e.preventDefault(); domZoom(im.src); } });
+function domPagoLinea(d) {
+  const rec = domRecibido(d), falta = domFalta(d);
+  if (d.pago === "transferencia") {
+    let t = `💳 <b>Transferencia</b> · ${d.comp ? "envió comprobante" : "sin comprobante"}`;
+    if (rec) t += ` · <b style="color:var(--ok, #3ddc84)">verificado ${fmt(rec)}</b>`; else t += ` · <b style="color:#ffcc4d">sin verificar</b>`;
+    if (rec && falta > 0) t += `<br>Faltan <b>${fmt(falta)}</b>: que transfiera la diferencia o se cobra en efectivo al entregar`;
+    if (falta < 0) t += `<br>Pagó de más: hay que devolverle <b>${fmt(-falta)}</b>`;
+    return t;
+  }
+  let t = `💵 <b>Paga al recibir</b>${domPagaTxt(d) ? " · " + domPagaTxt(d, true) : ""}`;
+  if (rec) t += `<br>Ya transfirió ${fmt(rec)} (verificado) · cobrar <b>${fmt(Math.max(falta, 0))}</b> en efectivo`;
+  return t;
+}
+function domAlertas(d) {
+  const out = [];
+  const otro = webPed.find(x => x.id !== d.id && x.tel === d.tel && Math.abs((x.ts || 0) - (d.ts || 0)) < 20 * 60000);
+  if (otro) out.push(`Posible pedido repetido: el mismo celular hizo el pedido #${esc(otro.cod)}. Revisa antes de confirmar.`);
+  if (d.estado === "porconfirmar" && d.askAt && Date.now() - d.askAt > 20 * 60000) out.push(`Sin respuesta del cliente hace ${Math.round((Date.now() - d.askAt) / 60000)} min. Escríbele o recházalo.`);
+  return out.map(t => `<div class="note" style="margin:6px 0">⚠️ ${t}</div>`).join("");
+}
+function domPagoCliente(d) {
+  const rec = domRecibido(d), falta = domFalta(d);
+  if (d.pago === "transferencia") {
+    if (rec && falta > 0) return `transferiste ${fmt(rec)} y faltan ${fmt(falta)} (puedes transferir la diferencia o pagarla en efectivo al recibir)`;
+    if (rec && falta < 0) return `transferencia verificada; te devolvemos ${fmt(-falta)}`;
+    return rec ? "transferencia verificada" : "transferencia";
+  }
+  return "al recibir" + (domPagaTxt(d) ? ", " + domPagaTxt(d) : "");
+}
+function domBotones(d) {
+  const id = esc(d.id), tr = d.pago === "transferencia", falta = domFalta(d), sinVer = tr && falta > 0;
+  const b = (act, txt, pri) => `<button class="btn${pri ? " pri" : ""}" data-act="${act}" data-id="${id}">${txt}</button>`;
+  let r1 = "", r2 = "";
+  if (d.comp) r1 += b("domcomp", "Ver comprobante");
+  r1 += b("domwa", "WhatsApp");
+  if (d.ubic) r1 += `<a class="btn" href="${esc(d.ubic)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Mapa</a>`;
+  if (d.estado !== "enviado") r1 += b("dompago", "Cambiar pago");
+  if (d.estado === "nuevo") r2 = b("domrech", "Rechazar") + b("domedit", "Editar") + (sinVer ? b("domverif", "Verificar pago", true) : b("domask", "Pedir confirmación", true));
+  if (d.estado === "porconfirmar") r2 = b("domno", "Dijo NO") + b("domedit", "Editar") + (sinVer ? b("domverif", "Verificar pago", true) : b("domconf", "Dijo SÍ", true));
+  if (d.estado === "confirmado") r2 = b("domrech", "Cancelar") + b("domedit", "Editar") + (sinVer && domRecibido(d) === 0 ? b("domverif", "Verificar pago", true) : b("domenv", "Salió a entregar", true));
+  if (d.estado === "enviado") r2 = b("domnoent", "No se entregó") + b("domentr", "Entregado · cobrar", true);
+  let extra = "";
+  if (d.estado === "porconfirmar") extra = `<div class="muted small" style="margin-top:8px">Se le envió el pedido para que responda SI, NO o EDITAR. <button class="linkbtn" data-act="domask" data-id="${id}">Reenviar mensaje</button></div>`;
+  if (tr && d.estado === "nuevo" && sinVer) extra = `<div class="muted small" style="margin-top:8px">Antes de pedirle confirmación, revisa bien el comprobante.</div>`;
+  if (tr && falta > 0 && domRecibido(d) > 0 && d.estado !== "enviado") extra += `<div class="muted small" style="margin-top:6px"><button class="linkbtn" data-act="domverif" data-id="${id}">Verificar la diferencia</button></div>`;
+  return `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${r1}</div><div class="row" style="gap:8px;margin-top:8px">${r2}</div>${extra}`;
+}
+async function domVerifModal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const falta = Math.max(domFalta(d), 0), c = webCfg();
+  let dup = "";
+  if (d.comp) {
+    const h = domHash(d.comp);
+    const otro = webPed.find(x => x.id !== d.id && x.comp && domHash(x.comp) === h);
+    if (otro) dup = `#${otro.cod}`;
+    else if (Store.db) { try { const sn = await Store.db.collection("webpedidos").where("compH", "==", h).get(); const o = sn.docs.find(x => x.id !== d.id); if (o) dup = "#" + (o.data().cod || ""); } catch (e) {} }
+  }
+  openModal(hd("Verificar pago #" + esc(d.cod), esc(d.nombre) + " · " + esc(d.tel)) +
+    (dup ? `<div class="note" style="border-color:#ff6b6b;margin-bottom:10px">🚨 <b>Este comprobante ya se usó en el pedido ${esc(dup)}.</b> Puede ser un comprobante viejo. No despaches sin ver la plata en la cuenta.</div>` : "") +
+    (d.comp ? `<img src="${d.comp}" alt="Comprobante" data-zoom="1" style="width:100%;max-height:65vh;object-fit:contain;border-radius:12px;display:block;background:#000;cursor:zoom-in"><div class="muted small" style="text-align:center;margin-top:4px">Toca la imagen para verla en grande y hacer zoom</div>` : `<div class="note">El cliente no adjuntó comprobante. Pídeselo por WhatsApp o revisa directamente la cuenta.</div>`) +
+    `<div class="muted small" style="margin:8px 0">El pedido se hizo el ${fechaHora(d.ts)}</div>
+     <div class="note" style="margin:6px 0 10px"><b>Revisa en el comprobante:</b><br>• Que la fecha sea de <b>hoy</b> y la hora cercana a la del pedido (${hora(d.ts)}).<br>• Que el monto sea <b>${fmt(falta)}</b>.<br>• Que vaya para <b>LÍQUIDOS MARKET</b>${c.llave ? " o la llave " + esc(c.llave) : ""}.<br>• Que se vea original: sin cortes, tachones ni letras raras.</div>
+     <div class="field" style="margin-top:10px"><label>Número del comprobante (el que aparece en la imagen)</label><input id="dvNum" inputmode="numeric" placeholder="Ej: 123456789" autocomplete="off"></div>
+     <div class="field"><label>Valor que dice el comprobante</label><input id="dvMonto" inputmode="numeric" value="${falta}"></div>
+     <div class="row" style="gap:8px"><button class="btn" data-act="domvermal" data-id="${esc(id)}">No es válido</button><button class="btn pri" data-act="domverok" data-id="${esc(id)}">Verificado ✓</button></div>
+     <div class="muted small" style="margin-top:8px;text-align:center">Al marcar <b>Verificado</b> quedas como responsable de esta revisión: se guarda tu nombre y la hora.</div>`);
+}
+async function domVerifOk(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const monto = digits($("#dvMonto").value), num = ($("#dvNum").value || "").replace(/\s/g, "");
+  if (!monto) { toast("Escribe el valor del comprobante"); return; }
+  if (num) {
+    let rep = webPed.find(x => x.id !== d.id && (x.verifs || []).some(v => v.num === num));
+    if (!rep && Store.db) { try { const sn = await Store.db.collection("webpedidos").where("compNum", "==", num).get(); const o = sn.docs.find(x => x.id !== d.id); if (o) rep = o.data(); } catch (e) {} }
+    if (rep && !confirm(`El comprobante número ${num} ya se usó en el pedido #${rep.cod}. Puede ser un comprobante reenviado.\n\n¿Aceptarlo de todas formas?`)) return;
+  }
+  const verifs = (d.verifs || []).concat([{ monto, num, by: ME || "", at: Date.now() }]);
+  const extra = { verifs }; if (d.comp) extra.compH = domHash(d.comp); if (num) extra.compNum = num;
+  try {
+    await domGuardar(d, extra); closeModal();
+    const nd = Object.assign({}, d, extra), falta = domFalta(nd);
+    toast(falta > 0 ? `Verificado ${fmt(monto)}. Faltan ${fmt(falta)}.` : falta < 0 ? `Verificado. Pagó ${fmt(-falta)} de más: hay que devolverle.` : "Pago verificado ✓");
+    renderAll();
+  } catch (e) { writeErr(e); }
+}
+function domVerifMal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  closeModal();
+  window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, no pudimos validar el comprobante de tu pedido *#${d.cod}* por ${fmt(Math.max(domFalta(d), 0))}. ¿Puedes enviarnos por aquí una captura completa donde se vea la fecha, la hora, el valor y el número del comprobante? Si prefieres, puedes pagar en efectivo cuando llegue el domiciliario.`), "_blank");
+}
+function domPagoModal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const t = domTot(d), rec = domRecibido(d), resto = Math.max(t - rec, 0);
+  const bills = [20000, 50000, 100000].filter(x => x > resto);
+  openModal(hd("Cambiar forma de pago #" + esc(d.cod), `Hoy: ${d.pago === "transferencia" ? "transferencia" : "al recibir"}${rec ? " · ya verificado " + fmt(rec) : ""}`) +
+    `<h3 class="muted small" style="margin:6px 0">PAGARÁ POR TRANSFERENCIA</h3><div class="opts" style="grid-template-columns:1fr"><button data-act="dompagook" data-id="${esc(id)}" data-m="transferencia">Transferencia${resto ? " de " + fmt(resto) : ""} (hay que verificarla)</button></div>
+     <h3 class="muted small" style="margin:12px 0 6px">PAGARÁ EN EFECTIVO AL RECIBIR${resto ? " · " + fmt(resto) : ""}</h3>
+     <div class="opts" style="grid-template-columns:1fr 1fr"><button data-act="dompagook" data-id="${esc(id)}" data-m="contraentrega" data-v="${resto}">Pago exacto</button>${bills.map(x => `<button data-act="dompagook" data-id="${esc(id)}" data-m="contraentrega" data-v="${x}">Con ${fmt(x)}</button>`).join("")}</div>
+     ${rec ? `<p class="muted small" style="margin-top:10px">Lo ya verificado (${fmt(rec)}) se respeta: en efectivo solo se cobra lo que falta.</p>` : ""}
+     <button class="btn block" style="margin-top:12px" data-act="close">Volver</button>`);
+}
+async function domPagoSave(id, modo, v) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const extra = { pago: modo, pagoCambio: { at: Date.now(), by: ME || "", de: d.pago } };
+  if (modo === "contraentrega") extra.paga = Number(v) || 0;
+  try {
+    await domGuardar(d, extra); closeModal(); renderAll();
+    const nd = Object.assign({}, d, extra);
+    toast(modo === "transferencia" ? "Ahora es por transferencia: verifícala antes de despachar" : "Ahora paga en efectivo al recibir");
+    if (["porconfirmar", "confirmado"].includes(d.estado)) window.open(waCliente(d, `Listo ${d.nombre.split(" ")[0]}, cambiamos la forma de pago de tu pedido *#${d.cod}*: ${domPagoCliente(nd)}.${modo === "transferencia" ? `\nLlave Bre-B: ${webCfg().llave || ""} (LÍQUIDOS MARKET). Envíanos el comprobante por aquí.` : ""}`), "_blank");
+  } catch (e) { writeErr(e); }
+}
+// con cuánto paga el cliente al recibir (para llevar el vuelto)
+function domPagaTxt(d, interno) {
+  if (d.pago !== "contraentrega" || d.paga == null) return "";
+  const t = (d.items ? sum(d.items, it => (domPrecio(it) == null ? it.p : domPrecio(it)) * it.q) : d.total) - sum(d.verifs || [], v => v.monto || 0);
+  if (d.paga === 0) return "por transferencia";
+  if (d.paga > t) return interno ? `con <b>${fmt(d.paga)}</b> → llevar <b>${fmt(d.paga - t)}</b> de vuelto` : `en efectivo con ${fmt(d.paga)} (te llevamos ${fmt(d.paga - t)} de vuelto)`;
+  if (d.paga === t) return "pago exacto en efectivo";
+  return interno ? `con ${fmt(d.paga)} ⚠️ ya no alcanza (el total cambió)` : `en efectivo`;
+}
+// el primer mensaje: el cliente revisa su pedido y responde SI, NO o EDITAR
+function domResumen(d) {
+  return (d.items || []).map(it => { const p = domPrecio(it); return `- ${it.q} x ${it.n}${it.v ? " (" + it.v + ")" : ""}: ${fmt((p == null ? it.p : p) * it.q)}`; }).join("\n");
+}
+async function domPedirConf(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  if ((d.items || []).some(it => domPrecio(it) == null)) { toast("Hay un producto que ya no está en el catálogo. Edita el pedido primero."); return; }
+  const items = d.items.map(it => Object.assign({}, it, { p: domPrecio(it) })), total = sum(items, it => it.p * it.q);
+  try {
+    await domGuardar(d, { estado: "porconfirmar", items, total, askAt: Date.now(), askBy: ME || "" });
+    const nd = Object.assign({}, d, { items, total });
+    const msg = `Hola ${d.nombre.split(" ")[0]}, recibimos tu pedido *#${d.cod}* en Líquidos Market:\n\n${domResumen(nd)}\n\n*Total: ${fmt(total)}*\nDomicilio: gratis\nPago: ${domPagoCliente(nd)}\nEntrega: ${d.dir}\n\n¿Confirmas tu pedido? Responde:\n*SI* para confirmar\n*NO* para cancelar\n*EDITAR* si quieres cambiar algo`;
+    window.open(waCliente(d, msg), "_blank");
+  } catch (e) { writeErr(e); }
+}
+let domEd = null;
+function domEditModal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  domEd = domEd && domEd.id === id ? domEd : { id, items: (d.items || []).map(it => Object.assign({}, it)) };
+  const lines = domEd.items.map((it, k) => { const p = domPrecio(it); return `<div class="li"><div class="a"><b>${esc(it.n)}${it.v ? ` <span class="muted">· ${esc(it.v)}</span>` : ""}</b><span class="muted small">${p == null ? "Ya no está en el catálogo" : fmt(p) + " c/u"}</span></div>
+    <div style="display:flex;align-items:center;gap:6px"><button class="btn" style="width:40px;padding:8px 0" data-act="dedq" data-k="${k}" data-d="-1">−</button><b class="num" style="min-width:22px;text-align:center">${it.q}</b><button class="btn" style="width:40px;padding:8px 0" data-act="dedq" data-k="${k}" data-d="1">+</button></div></div>`; }).join("");
+  const t = sum(domEd.items, it => (domPrecio(it) || 0) * it.q);
+  openModal(hd("Editar pedido #" + esc(d.cod), d.estado === "confirmado" ? "Ya está confirmado: al guardar se cambia la cuenta y se le avisa al cliente el nuevo total." : "Cambia lo que el cliente pidió. Después se le vuelve a enviar para que confirme.") + (lines || `<div class="muted">Sin productos.</div>`) +
+    `<div class="li" style="border-top:1px solid var(--line2)"><b>Total</b><b class="num">${fmt(t)}</b></div>
+     <div class="field" style="margin-top:10px"><label>Agregar producto</label><input id="ded_s" placeholder="Ej: corona, hielo…" autocomplete="off"></div><div id="ded_res"></div>
+     <div class="row" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="dedsave">Guardar cambios</button></div>`);
+  const s = $("#ded_s");
+  s.addEventListener("input", () => {
+    const q = norm(s.value), list = q.length < 2 ? [] : st.catalog.filter(x => x.p && norm(x.n).includes(q)).slice(0, 6);
+    $("#ded_res").innerHTML = list.map(x => `<button class="li" style="width:100%;text-align:left" data-act="dedadd" data-id="${esc(x.id)}|0"><div class="a"><b>${esc(vlabel(x.n, x.ml || ""))}</b></div><span class="num">${fmt(x.p)}</span></button>` + (x.alt && x.alt.p ? `<button class="li" style="width:100%;text-align:left;padding-left:14px" data-act="dedadd" data-id="${esc(x.id)}|1"><div class="a"><b>↳ ${esc(x.alt.l)}</b></div><span class="num">${fmt(x.alt.p)}</span></button>` : "")).join("");
+  });
+}
+function domEditQ(k, dlt) { if (!domEd) return; const it = domEd.items[Number(k)]; if (!it) return; it.q += dlt; if (it.q <= 0) domEd.items.splice(Number(k), 1); domEditModal(domEd.id); }
+function domEditAdd(v) {
+  if (!domEd) return; const [pid, a] = v.split("|"), pr = prodById(pid); if (!pr) return; const alt = a === "1";
+  const ex = domEd.items.find(it => it.id === pid && !!it.a === alt);
+  if (ex) ex.q++; else domEd.items.push({ id: pid, n: pr.n, v: alt ? pr.alt.l : (pr.ml || ""), q: 1, p: alt ? pr.alt.p : pr.p, a: alt });
+  domEditModal(domEd.id);
+}
+// deja la cuenta del domicilio igual al pedido editado
+async function domSyncTab(tabId, items) {
+  const now = Date.now();
+  for (const i of st.items.filter(i => i.tab === tabId)) await Store.del("items/" + i.id);
+  st.items = st.items.filter(i => i.tab !== tabId);
+  for (const it of items) {
+    const pr = prodById(it.id), a = it.a && pr.alt;
+    const base = a ? { pid: pr.id, n: pr.n, v: a.l, u: a.u || 1, p: a.p, c: a.c || 0 } : { pid: pr.id, n: pr.n, v: pr.ml || "", u: 1, p: pr.p, c: pr.c || 0 };
+    for (let k = 0; k < it.q; k++) { const iid = Store.newId(), doc = Object.assign({}, base, { by: ME || "", at: now, tab: tabId }); await Store.set("items/" + iid, doc); st.items.push(Object.assign({ id: iid }, doc)); }
+  }
+}
+async function domEditSave() {
+  if (!domEd) return; const d = webPed.find(x => x.id === domEd.id); if (!d) return;
+  if (!domEd.items.length) { toast("El pedido quedó vacío. Si el cliente no quiere nada, usa Rechazar."); return; }
+  if (domEd.items.some(it => domPrecio(it) == null)) { toast("Quita los productos que ya no están en el catálogo"); return; }
+  const items = domEd.items.map(it => Object.assign({}, it, { p: domPrecio(it) })), total = sum(items, it => it.p * it.q);
+  // ya confirmado (todavía no ha salido): se cambia la cuenta y se le avisa al cliente el nuevo total
+  if (d.estado === "confirmado") {
+    const tab = d.tab && st.tabs.find(t => t.id === d.tab);
+    if (!tab) { toast("La cuenta de este domicilio ya se cobró. Haz el cambio en una cuenta nueva."); return; }
+    try {
+      await domSyncTab(d.tab, items);
+      await domGuardar(d, { items, total, editAt: Date.now(), editBy: ME || "" });
+      domEd = null; closeModal(); renderAll(); toast("Pedido y cuenta actualizados");
+      const nd = Object.assign({}, d, { items, total });
+      window.open(waCliente(d, `Listo ${d.nombre.split(" ")[0]}, actualizamos tu pedido *#${d.cod}*:\n\n${domResumen(nd)}\n\n*Nuevo total: ${fmt(total)}*${d.pago === "contraentrega" && domPagaTxt(nd) ? "\nPago: al recibir, " + domPagaTxt(nd) : ""}\nTe avisamos cuando salga.`), "_blank");
+    } catch (e) { writeErr(e); }
+    return;
+  }
+  try { await domGuardar(d, { items, total, estado: "nuevo", editAt: Date.now(), editBy: ME || "" }); domEd = null; closeModal(); toast("Pedido editado. Ahora pide la confirmación."); renderAll(); }
+  catch (e) { writeErr(e); }
+}
 async function domConfirmar(id) {
-  const d = webPed.find(x => x.id === id); if (!d || d.estado !== "nuevo") return;
+  const d = webPed.find(x => x.id === id); if (!d || !["nuevo", "porconfirmar"].includes(d.estado)) return;
+  if (d.pago === "transferencia" && domFalta(d) > 0) { toast("Primero verifica la transferencia"); domVerifModal(id); return; }
   if (diaCerrado()) { avisoDiaCerrado(); return; }
   const faltan = (d.items || []).filter(it => domPrecio(it) == null);
   if (faltan.length) { toast("Hay productos que ya no están en el catálogo. Escríbele al cliente o recházalo."); return; }
@@ -2810,18 +3038,19 @@ async function domConfirmar(id) {
     }
     await domGuardar(d, { estado: "confirmado", tab: tabId, confAt: now, confBy: ME || "" });
     renderAll(); toast("Confirmado. Ya está en Cuentas.");
-    const msg = `Hola ${d.nombre.split(" ")[0]} 👋 Confirmamos tu pedido *#${d.cod}* de Líquidos Market por *${fmt(domTotalActual(d))}*.\n${d.pago === "transferencia" ? "Recibimos tu comprobante, ya lo estamos alistando." : "Ten listo el pago para cuando llegue el domiciliario."}\nTe avisamos cuando salga 🛵`;
+    const msg = `Listo ${d.nombre.split(" ")[0]}, tu pedido *#${d.cod}* de Líquidos Market quedó *confirmado* por *${fmt(domTotalActual(d))}*.\n${d.pago === "transferencia" ? "Ya lo estamos alistando." : "Ten listo el pago para cuando llegue el domiciliario." + (d.paga > domTotalActual(d) ? ` Te llevamos ${fmt(d.paga - domTotalActual(d))} de vuelto.` : "")}\nTe avisamos cuando salga.`;
     window.open(waCliente(d, msg), "_blank");
   } catch (e) { writeErr(e); }
 }
-function domRechazarModal(id) {
+function domRechazarModal(id, noEnt) {
   const d = webPed.find(x => x.id === id); if (!d) return;
-  const ms = ["Se agotó un producto", "Fuera de la zona de cobertura", "El pago no llegó", "Ya cerramos", "El cliente canceló"];
+  const ms = noEnt ? ["El cliente no estaba", "El cliente ya no lo quiso", "Dirección equivocada", "No pagó al recibir"] : ["Se agotó un producto", "Fuera de la zona de cobertura", "El pago no llegó", "Ya cerramos", "El cliente canceló"];
   openModal(hd(d.estado === "nuevo" ? "Rechazar pedido #" + esc(d.cod) : "Cancelar pedido #" + esc(d.cod), "Elige el motivo. Se le avisa al cliente por WhatsApp.") +
     `<div class="opts" style="grid-template-columns:1fr">${ms.map(m => `<button data-act="domrechok" data-id="${esc(id)}" data-m="${esc(m)}">${esc(m)}</button>`).join("")}</div>${d.tab ? '<p class="muted small" style="margin-top:10px">La cuenta de este domicilio se borra (si todavía no se ha cobrado).</p>' : ""}`);
 }
 async function domRechazar(id, motivo) {
   const d = webPed.find(x => x.id === id); if (!d) return;
+  domCerrando.add(d.id); // que no se marque "entregado" al borrar la cuenta
   try {
     if (d.tab && st.tabs.find(t => t.id === d.tab)) {
       const its = st.items.filter(i => i.tab === d.tab);
@@ -2833,19 +3062,41 @@ async function domRechazar(id, motivo) {
     }
     await domGuardar(d, { estado: "rechazado", abierto: false, motivo, finAt: Date.now(), finBy: ME || "" });
     closeModal(); renderAll();
-    window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, qué pena 🙏 No podemos despachar tu pedido #${d.cod}: ${motivo.toLowerCase()}.${d.pago === "transferencia" && d.comp ? " Si ya transferiste, te devolvemos el dinero; respóndenos este mensaje." : ""}`), "_blank");
+    window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, qué pena. No podemos despachar tu pedido #${d.cod}: ${motivo.toLowerCase()}.${domRecibido(d) ? ` Te devolvemos los ${fmt(domRecibido(d))} que transferiste; respóndenos con la cuenta o llave donde te los enviamos.` : ""}`), "_blank");
   } catch (e) { writeErr(e); }
+}
+// un domicilio en camino cuya cuenta ya se cobró queda entregado solo
+const domCerrando = new Set();
+function domAutoEntregado() {
+  if (!canDomis()) return;
+  for (const d of webPed) {
+    if (d.estado !== "enviado" || !d.tab || domCerrando.has(d.id) || st.tabs.find(t => t.id === d.tab)) continue;
+    domCerrando.add(d.id);
+    domGuardar(d, { estado: "entregado", abierto: false, finAt: Date.now(), finBy: ME || "" }).then(() => toast(`Domicilio #${d.cod} cobrado y entregado ✓`)).catch(e => { domCerrando.delete(d.id); console.error(e); });
+  }
 }
 async function domEstado(id, est) {
   const d = webPed.find(x => x.id === id); if (!d) return;
   try {
     if (est === "enviado") {
       await domGuardar(d, { estado: "enviado", envAt: Date.now(), envBy: ME || "" });
-      window.open(waCliente(d, `¡Tu pedido #${d.cod} ya va en camino! 🛵`), "_blank");
+      window.open(waCliente(d, `¡Tu pedido #${d.cod} de Líquidos Market ya va en camino!`), "_blank");
     } else {
+      // entregado = el domiciliario volvió con la plata o confirmó la entrega: se cobra ahí mismo
       const abierta = d.tab && st.tabs.find(t => t.id === d.tab);
+      if (abierta) {
+        selectTarget(d.tab); showView("vender"); startPay();
+        if (typeof pay === "object" && pay) {
+          const rec = Math.min(domRecibido(d), pay.total), resto = pay.total - rec;
+          pay.method = rec <= 0 ? "cash" : resto <= 0 ? "tr" : "mix"; renderPay();
+          if (pay.method === "mix" && $("#cashPart")) { $("#cashPart").value = String(resto); updPay(); }
+          if (pay.method === "cash" && d.paga > pay.total && $("#recv")) { $("#recv").value = String(d.paga); updPay(); }
+          toast(pay.method === "tr" ? "Transferencia verificada: registra la venta" : pay.method === "mix" ? `Llegaron ${fmt(rec)} por transferencia; cobra ${fmt(resto)} en efectivo` : `Cobra en efectivo${d.paga > pay.total ? " (pagó con " + fmt(d.paga) + ")" : ""}`);
+        }
+        return;
+      }
       await domGuardar(d, { estado: "entregado", abierto: false, finAt: Date.now(), finBy: ME || "" });
-      toast(abierta ? "Entregado. Falta cobrar la cuenta en Cuentas." : "Entregado ✓");
+      toast("Entregado ✓");
     }
     renderAll();
   } catch (e) { writeErr(e); }
@@ -2856,6 +3107,7 @@ function webCfgModal() {
   openModal(hd("Página de pedidos", "Lo que ve el cliente. Los productos y precios se toman solos del inventario.") +
     `<label class="li" style="cursor:pointer"><div class="a"><b>Recibir pedidos</b><span class="muted small">Si lo apagas, la página dice que en este momento no hay servicio.</span></div><input type="checkbox" id="wAb" ${c.abierta !== false ? "checked" : ""} style="width:22px;height:22px"></label>
      <div class="field"><label>WhatsApp que recibe los pedidos</label><input id="wWa" inputmode="numeric" value="${esc(c.wa)}" placeholder="300 123 4567"></div>
+     <div class="field"><label>Llave Bre-B (el cliente la puede copiar)</label><input id="wLlave" value="${esc(c.llave || "")}" placeholder="Ej: 0078689882"></div>
      <div class="field"><label>Datos para transferir (los ve el cliente)</label><textarea id="wPago" rows="4" placeholder="Nequi: 300 123 4567 · a nombre de …&#10;Bancolombia ahorros: …">${esc(c.pago)}</textarea></div>
      <div class="field"><label>Zona de domicilio gratis</label><input id="wZona" value="${esc(c.zona)}"></div>
      <div class="field"><label>Pedido mínimo (0 = sin mínimo)</label><input id="wMin" inputmode="numeric" value="${c.minimo || 0}"></div>
@@ -2864,7 +3116,7 @@ function webCfgModal() {
      <div class="row" style="margin-top:12px"><button class="btn" data-act="close">Volver</button><button class="btn pri" data-act="domcfgok">Guardar</button></div>`);
 }
 async function webCfgSave() {
-  const cfg = { abierta: $("#wAb").checked, wa: $("#wWa").value.replace(/\D/g, ""), pago: $("#wPago").value.trim().slice(0, 400), zona: $("#wZona").value.trim().slice(0, 80) || WEB_CFG_DEF.zona, minimo: digits($("#wMin").value), ocultas: [...document.querySelectorAll(".wOc:checked")].map(x => x.value) };
+  const cfg = { editado: true, abierta: $("#wAb").checked, wa: $("#wWa").value.replace(/\D/g, ""), llave: $("#wLlave").value.trim().slice(0, 40), pago: $("#wPago").value.trim().slice(0, 400), zona: $("#wZona").value.trim().slice(0, 80) || WEB_CFG_DEF.zona, minimo: digits($("#wMin").value), ocultas: [...document.querySelectorAll(".wOc:checked")].map(x => x.value) };
   if (cfg.wa && cfg.wa.length < 10) { toast("El WhatsApp debe tener 10 dígitos"); return; }
   webPubBusy = false; await webPublish(cfg); closeModal(); renderAll(); toast("Página de pedidos actualizada");
 }
@@ -3615,6 +3867,18 @@ document.addEventListener("click", async e => {
     case "finsave": finSave(id); break;
     case "findel": finDel(id); break;
     case "domconf": domConfirmar(id); break;
+    case "domask": domPedirConf(id); break;
+    case "domverif": domVerifModal(id); break;
+    case "domverok": domVerifOk(id); break;
+    case "domvermal": domVerifMal(id); break;
+    case "dompago": domPagoModal(id); break;
+    case "dompagook": domPagoSave(id, el.dataset.m, el.dataset.v); break;
+    case "domnoent": domRechazarModal(id, true); break;
+    case "domno": domRechazar(id, "El cliente canceló"); break;
+    case "domedit": domEditModal(id); break;
+    case "dedq": domEditQ(el.dataset.k, Number(el.dataset.d)); break;
+    case "dedadd": domEditAdd(id); break;
+    case "dedsave": domEditSave(); break;
     case "domrech": domRechazarModal(id); break;
     case "domrechok": domRechazar(id, el.dataset.m); break;
     case "domenv": domEstado(id, "enviado"); break;
