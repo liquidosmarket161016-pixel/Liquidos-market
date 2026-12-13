@@ -2852,7 +2852,7 @@ function domBotones(d) {
   if (d.estado === "enviado") r2 = b("domnoent", "No se entregó") + b("domentr", "Entregado · cobrar", true);
   let extra = "";
   if (d.estado === "porconfirmar") extra = `<div class="muted small" style="margin-top:8px">Se le envió el pedido para que responda SI, NO o EDITAR. <button class="linkbtn" data-act="domask" data-id="${id}">Reenviar mensaje</button></div>`;
-  if (tr && d.estado === "nuevo" && sinVer) extra = `<div class="muted small" style="margin-top:8px">Antes de pedirle confirmación, verifica que la plata sí llegó.</div>`;
+  if (tr && d.estado === "nuevo" && sinVer) extra = `<div class="muted small" style="margin-top:8px">Antes de pedirle confirmación, revisa bien el comprobante.</div>`;
   if (tr && falta > 0 && domRecibido(d) > 0 && d.estado !== "enviado") extra += `<div class="muted small" style="margin-top:6px"><button class="linkbtn" data-act="domverif" data-id="${id}">Verificar la diferencia</button></div>`;
   return `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${r1}</div><div class="row" style="gap:8px;margin-top:8px">${r2}</div>${extra}`;
 }
@@ -2869,16 +2869,25 @@ async function domVerifModal(id) {
   openModal(hd("Verificar pago #" + esc(d.cod), esc(d.nombre) + " · " + esc(d.tel)) +
     (dup ? `<div class="note" style="border-color:#ff6b6b;margin-bottom:10px">🚨 <b>Este comprobante ya se usó en el pedido ${esc(dup)}.</b> Puede ser un comprobante viejo. No despaches sin ver la plata en la cuenta.</div>` : "") +
     (d.comp ? `<img src="${d.comp}" alt="Comprobante" style="width:100%;max-height:340px;object-fit:contain;border-radius:12px;display:block;background:#000">` : `<div class="note">El cliente no adjuntó comprobante. Pídeselo por WhatsApp o revisa directamente la cuenta.</div>`) +
-    `<div class="note" style="margin:10px 0"><b>Verifica en la app de Bancolombia</b>, no en la foto:<br>1. Que la transferencia sea de <b>hoy</b> y la hora coincida.<br>2. Que el monto sea <b>${fmt(falta)}</b>.<br>3. Que llegó a la llave ${esc(c.llave || "")} (LÍQUIDOS MARKET).<br>Una foto se puede editar o reenviar; lo que vale es que la plata esté en la cuenta.</div>
-     <div class="field"><label>¿Cuánto llegó a la cuenta?</label><input id="dvMonto" inputmode="numeric" value="${falta}"></div>
-     <div class="row" style="gap:8px"><button class="btn" data-act="domvermal" data-id="${esc(id)}">No llegó / no coincide</button><button class="btn pri" data-act="domverok" data-id="${esc(id)}">Verificado ✓</button></div>`);
+    `<div class="muted small" style="margin:8px 0">El pedido se hizo el ${fechaHora(d.ts)}</div>
+     <div class="note" style="margin:6px 0 10px"><b>Revisa bien el comprobante y marca cada punto:</b></div>
+     ${[["fecha", "La fecha es de <b>hoy</b>"], ["hora", `La hora es cercana a la del pedido (${hora(d.ts)})`], ["monto", `El monto es <b>${fmt(falta)}</b>`], ["dest", `Va para <b>LÍQUIDOS MARKET</b>${c.llave ? " o la llave " + esc(c.llave) : ""}`], ["ok", "Se ve original: sin cortes, tachones ni letras raras"]].map(([k, t]) => `<label class="li" style="cursor:pointer;gap:12px;justify-content:flex-start;text-align:left"><input type="checkbox" class="dvChk" data-k="${k}" style="width:22px;height:22px;flex:none"><span>${t}</span></label>`).join("")}
+     <div class="field" style="margin-top:10px"><label>Número del comprobante (el que aparece en la imagen)</label><input id="dvNum" inputmode="numeric" placeholder="Ej: 123456789" autocomplete="off"></div>
+     <div class="field"><label>Valor que dice el comprobante</label><input id="dvMonto" inputmode="numeric" value="${falta}"></div>
+     <div class="row" style="gap:8px"><button class="btn" data-act="domvermal" data-id="${esc(id)}">No es válido</button><button class="btn pri" data-act="domverok" data-id="${esc(id)}">Verificado ✓</button></div>`);
 }
 async function domVerifOk(id) {
   const d = webPed.find(x => x.id === id); if (!d) return;
-  const monto = digits($("#dvMonto").value);
-  if (!monto) { toast("Escribe cuánto llegó"); return; }
-  const verifs = (d.verifs || []).concat([{ monto, by: ME || "", at: Date.now() }]);
-  const extra = { verifs }; if (d.comp) extra.compH = domHash(d.comp);
+  const monto = digits($("#dvMonto").value), num = ($("#dvNum").value || "").replace(/\s/g, "");
+  if ([...document.querySelectorAll(".dvChk")].some(x => !x.checked)) { toast("Marca todos los puntos después de revisar el comprobante"); return; }
+  if (!monto) { toast("Escribe el valor del comprobante"); return; }
+  if (num) {
+    let rep = webPed.find(x => x.id !== d.id && (x.verifs || []).some(v => v.num === num));
+    if (!rep && Store.db) { try { const sn = await Store.db.collection("webpedidos").where("compNum", "==", num).get(); const o = sn.docs.find(x => x.id !== d.id); if (o) rep = o.data(); } catch (e) {} }
+    if (rep && !confirm(`El comprobante número ${num} ya se usó en el pedido #${rep.cod}. Puede ser un comprobante reenviado.\n\n¿Aceptarlo de todas formas?`)) return;
+  }
+  const verifs = (d.verifs || []).concat([{ monto, num, by: ME || "", at: Date.now() }]);
+  const extra = { verifs }; if (d.comp) extra.compH = domHash(d.comp); if (num) extra.compNum = num;
   try {
     await domGuardar(d, extra); closeModal();
     const nd = Object.assign({}, d, extra), falta = domFalta(nd);
@@ -2889,7 +2898,7 @@ async function domVerifOk(id) {
 function domVerifMal(id) {
   const d = webPed.find(x => x.id === id); if (!d) return;
   closeModal();
-  window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, revisamos la cuenta y no vemos tu transferencia de ${fmt(Math.max(domFalta(d), 0))} para el pedido *#${d.cod}*. ¿Puedes revisarla y enviarnos el comprobante de nuevo? Si prefieres, puedes pagar en efectivo cuando llegue el domiciliario.`), "_blank");
+  window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, no pudimos validar el comprobante de tu pedido *#${d.cod}* por ${fmt(Math.max(domFalta(d), 0))}. ¿Puedes enviarnos por aquí una captura completa donde se vea la fecha, la hora, el valor y el número del comprobante? Si prefieres, puedes pagar en efectivo cuando llegue el domiciliario.`), "_blank");
 }
 function domPagoModal(id) {
   const d = webPed.find(x => x.id === id); if (!d) return;
