@@ -2737,7 +2737,7 @@ function domPrecio(it) {
   return it.a ? (pr.alt && pr.alt.p) || null : pr.p;
 }
 function domTotalActual(d) { let t = 0; for (const it of d.items || []) { const p = domPrecio(it); if (p == null) return null; t += p * it.q; } return t; }
-function webShareText() { const c = webCfg(); return `🛵 *Líquidos Market a domicilio*\nMira lo que tenemos disponible, con precios, y arma tu pedido aquí 👇\n${WEB_URL}\n\nDomicilio gratis en ${c.zona}.`; }
+function webShareText() { const c = webCfg(); return `*Haz tu pedido aquí*\nProductos disponibles con precio y domicilio gratis en ${c.zona}.\n${WEB_URL}`; }
 async function webCopy() { try { await navigator.clipboard.writeText(webShareText()); toast("Mensaje con el link copiado. Pégalo en WhatsApp."); } catch (e) { prompt("Copia este mensaje:", webShareText()); } }
 async function webShare() { const t = webShareText(); if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e && e.name === "AbortError") return; } } window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); }
 // La página de pedidos se activa en la principal cuando las reglas de Firestore estén publicadas
