@@ -2798,7 +2798,7 @@ function renderDomis() {
       </div>
       ${d.estado === "porconfirmar" ? `<div class="muted small" style="margin-top:8px">Se le envió el pedido para que responda SI, NO o EDITAR. <button class="linkbtn" data-act="domask" data-id="${esc(d.id)}">Reenviar mensaje</button></div>` : ""}
       <div class="row" style="gap:8px;margin-top:8px">
-        ${d.estado === "confirmado" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Cancelar</button><button class="btn pri" data-act="domenv" data-id="${esc(d.id)}">Salió a entregar</button>` : ""}
+        ${d.estado === "confirmado" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Cancelar</button><button class="btn" data-act="domedit" data-id="${esc(d.id)}">Editar</button><button class="btn pri" data-act="domenv" data-id="${esc(d.id)}">Salió a entregar</button>` : ""}
         ${d.estado === "enviado" ? `<button class="btn pri" data-act="domentr" data-id="${esc(d.id)}">Entregado</button>` : ""}
       </div></div>`;
   }
@@ -2842,7 +2842,7 @@ function domEditModal(id) {
   const lines = domEd.items.map((it, k) => { const p = domPrecio(it); return `<div class="li"><div class="a"><b>${esc(it.n)}${it.v ? ` <span class="muted">· ${esc(it.v)}</span>` : ""}</b><span class="muted small">${p == null ? "Ya no está en el catálogo" : fmt(p) + " c/u"}</span></div>
     <div style="display:flex;align-items:center;gap:6px"><button class="btn" style="width:40px;padding:8px 0" data-act="dedq" data-k="${k}" data-d="-1">−</button><b class="num" style="min-width:22px;text-align:center">${it.q}</b><button class="btn" style="width:40px;padding:8px 0" data-act="dedq" data-k="${k}" data-d="1">+</button></div></div>`; }).join("");
   const t = sum(domEd.items, it => (domPrecio(it) || 0) * it.q);
-  openModal(hd("Editar pedido #" + esc(d.cod), "Cambia lo que el cliente pidió. Después se le vuelve a enviar para que confirme.") + (lines || `<div class="muted">Sin productos.</div>`) +
+  openModal(hd("Editar pedido #" + esc(d.cod), d.estado === "confirmado" ? "Ya está confirmado: al guardar se cambia la cuenta y se le avisa al cliente el nuevo total." : "Cambia lo que el cliente pidió. Después se le vuelve a enviar para que confirme.") + (lines || `<div class="muted">Sin productos.</div>`) +
     `<div class="li" style="border-top:1px solid var(--line2)"><b>Total</b><b class="num">${fmt(t)}</b></div>
      <div class="field" style="margin-top:10px"><label>Agregar producto</label><input id="ded_s" placeholder="Ej: corona, hielo…" autocomplete="off"></div><div id="ded_res"></div>
      <div class="row" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="dedsave">Guardar cambios</button></div>`);
@@ -2859,11 +2859,35 @@ function domEditAdd(v) {
   if (ex) ex.q++; else domEd.items.push({ id: pid, n: pr.n, v: alt ? pr.alt.l : (pr.ml || ""), q: 1, p: alt ? pr.alt.p : pr.p, a: alt });
   domEditModal(domEd.id);
 }
+// deja la cuenta del domicilio igual al pedido editado
+async function domSyncTab(tabId, items) {
+  const now = Date.now();
+  for (const i of st.items.filter(i => i.tab === tabId)) await Store.del("items/" + i.id);
+  st.items = st.items.filter(i => i.tab !== tabId);
+  for (const it of items) {
+    const pr = prodById(it.id), a = it.a && pr.alt;
+    const base = a ? { pid: pr.id, n: pr.n, v: a.l, u: a.u || 1, p: a.p, c: a.c || 0 } : { pid: pr.id, n: pr.n, v: pr.ml || "", u: 1, p: pr.p, c: pr.c || 0 };
+    for (let k = 0; k < it.q; k++) { const iid = Store.newId(), doc = Object.assign({}, base, { by: ME || "", at: now, tab: tabId }); await Store.set("items/" + iid, doc); st.items.push(Object.assign({ id: iid }, doc)); }
+  }
+}
 async function domEditSave() {
   if (!domEd) return; const d = webPed.find(x => x.id === domEd.id); if (!d) return;
   if (!domEd.items.length) { toast("El pedido quedó vacío. Si el cliente no quiere nada, usa Rechazar."); return; }
   if (domEd.items.some(it => domPrecio(it) == null)) { toast("Quita los productos que ya no están en el catálogo"); return; }
   const items = domEd.items.map(it => Object.assign({}, it, { p: domPrecio(it) })), total = sum(items, it => it.p * it.q);
+  // ya confirmado (todavía no ha salido): se cambia la cuenta y se le avisa al cliente el nuevo total
+  if (d.estado === "confirmado") {
+    const tab = d.tab && st.tabs.find(t => t.id === d.tab);
+    if (!tab) { toast("La cuenta de este domicilio ya se cobró. Haz el cambio en una cuenta nueva."); return; }
+    try {
+      await domSyncTab(d.tab, items);
+      await domGuardar(d, { items, total, editAt: Date.now(), editBy: ME || "" });
+      domEd = null; closeModal(); renderAll(); toast("Pedido y cuenta actualizados");
+      const nd = Object.assign({}, d, { items, total });
+      window.open(waCliente(d, `Listo ${d.nombre.split(" ")[0]}, actualizamos tu pedido *#${d.cod}*:\n\n${domResumen(nd)}\n\n*Nuevo total: ${fmt(total)}*${d.pago === "contraentrega" && domPagaTxt(nd) ? "\nPago: al recibir, " + domPagaTxt(nd) : ""}\nTe avisamos cuando salga.`), "_blank");
+    } catch (e) { writeErr(e); }
+    return;
+  }
   try { await domGuardar(d, { items, total, estado: "nuevo", editAt: Date.now(), editBy: ME || "" }); domEd = null; closeModal(); toast("Pedido editado. Ahora pide la confirmación."); renderAll(); }
   catch (e) { writeErr(e); }
 }
