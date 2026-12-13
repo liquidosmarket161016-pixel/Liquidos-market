@@ -2815,6 +2815,11 @@ function domZoom(src) {
   ov.addEventListener("click", e => { const b = e.target.closest("[data-z]"); if (!b) { if (e.target === img) set(z >= 2.5 ? 1 : z + 1); return; } e.stopPropagation(); const v = b.dataset.z; if (v === "x") ov.remove(); else if (v === "0") set(1); else set(z + Number(v) * 0.5); });
   const wr = ov.querySelector("#zWrap");
   wr.addEventListener("wheel", e => { e.preventDefault(); set(z + (e.deltaY < 0 ? 0.25 : -0.25)); }, { passive: false });
+  let pin = null; // pellizcar con dos dedos en el celular
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  wr.addEventListener("touchstart", e => { if (e.touches.length === 2) pin = { d: dist(e.touches), z }; }, { passive: true });
+  wr.addEventListener("touchmove", e => { if (pin && e.touches.length === 2) { e.preventDefault(); set(pin.z * dist(e.touches) / pin.d); } }, { passive: false });
+  wr.addEventListener("touchend", () => { if (pin) setTimeout(() => { pin = null; }, 50); });
   let drag = null; // arrastrar con el mouse para moverse por la imagen
   wr.addEventListener("mousedown", e => { drag = { x: e.clientX, y: e.clientY, l: wr.scrollLeft, t: wr.scrollTop, m: false }; e.preventDefault(); });
   wr.addEventListener("mousemove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.m = true; wr.scrollLeft = drag.l - dx; wr.scrollTop = drag.t - dy; });
