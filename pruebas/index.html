@@ -2783,7 +2783,7 @@ function renderDomis() {
     h += `<div class="box" style="padding:12px 14px;${d.estado === "nuevo" ? "border-color:#fff" : ""}">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b style="font-size:16px">#${esc(d.cod)} · ${esc(d.nombre)}</b><b class="num" style="font-size:16px">${fmt(d.total)}</b></div>
       <div class="muted small" style="margin:3px 0 8px">${hora(d.ts)} · ${DOM_EST[d.estado] || esc(d.estado)}</div>
-      <div class="small" style="margin-bottom:6px">${d.pago === "transferencia" ? `💳 <b>Transferencia</b> · ${d.comp ? "envió comprobante" : "sin comprobante"}` : `💵 <b>Paga al recibir</b>${domPagaTxt(d) ? " · " + domPagaTxt(d, true) : ""}`}</div>
+      <div class="small" style="margin-bottom:6px">${domPagoLinea(d)}</div>${domAlertas(d)}
       <div class="small">🏠 ${esc(d.dir)}${d.indic ? `<br>📝 ${esc(d.indic)}` : ""}<br>📱 ${esc(d.tel)}</div>
       <div style="margin:10px 0;border-top:1px solid var(--line);padding-top:8px">${(d.items || []).map(it => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span>${it.q} × ${esc(it.n)}${it.v ? ` <span class="muted">· ${esc(it.v)}</span>` : ""}</span><span class="num">${fmt(it.p * it.q)}</span></div>`).join("")}</div>
       ${cambio ? `<div class="note" style="margin:6px 0">⚠️ ${tAct === null ? "Un producto del pedido ya no está en el catálogo." : `Los precios cambiaron desde que pidió: hoy suma <b>${fmt(tAct)}</b>. La cuenta se arma con los precios de hoy.`}</div>` : ""}
@@ -2793,15 +2793,7 @@ function renderDomis() {
         <button class="btn" data-act="domwa" data-id="${esc(d.id)}">WhatsApp</button>
         ${d.ubic ? `<a class="btn" href="${esc(d.ubic)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Mapa</a>` : ""}
       </div>
-      <div class="row" style="gap:8px;margin-top:8px">
-        ${d.estado === "nuevo" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Rechazar</button><button class="btn" data-act="domedit" data-id="${esc(d.id)}">Editar</button><button class="btn pri" data-act="domask" data-id="${esc(d.id)}">Pedir confirmación</button>` : ""}
-        ${d.estado === "porconfirmar" ? `<button class="btn" data-act="domno" data-id="${esc(d.id)}">Dijo NO</button><button class="btn" data-act="domedit" data-id="${esc(d.id)}">Editar</button><button class="btn pri" data-act="domconf" data-id="${esc(d.id)}">Dijo SÍ</button>` : ""}
-      </div>
-      ${d.estado === "porconfirmar" ? `<div class="muted small" style="margin-top:8px">Se le envió el pedido para que responda SI, NO o EDITAR. <button class="linkbtn" data-act="domask" data-id="${esc(d.id)}">Reenviar mensaje</button></div>` : ""}
-      <div class="row" style="gap:8px;margin-top:8px">
-        ${d.estado === "confirmado" ? `<button class="btn" data-act="domrech" data-id="${esc(d.id)}">Cancelar</button><button class="btn" data-act="domedit" data-id="${esc(d.id)}">Editar</button><button class="btn pri" data-act="domenv" data-id="${esc(d.id)}">Salió a entregar</button>` : ""}
-        ${d.estado === "enviado" ? `<button class="btn pri" data-act="domentr" data-id="${esc(d.id)}">Entregado · cobrar</button>` : ""}
-      </div></div>`;
+      ${domBotones(d)}      </div></div>`;
   }
   el.innerHTML = h + `</div>`;
 }
@@ -2812,10 +2804,119 @@ function domComp(id) {
   openModal(hd("Comprobante #" + esc(d.cod), `${esc(d.nombre)} · pedido por ${fmt(d.total)}`) + `<img src="${d.comp}" alt="Comprobante" style="width:100%;border-radius:12px;display:block"><p class="muted small" style="margin:10px 0">Revisa en la app del banco o Nequi que la plata sí llegó antes de despachar.</p><button class="btn block" data-act="close">Listo</button>`);
 }
 async function domGuardar(d, cambios) { const { id, ...rest } = d; await Store.set("webpedidos/" + id, Object.assign({}, rest, cambios)); }
+/* ---- pagos de domicilios: transferencia verificada, efectivo o mezcla ---- */
+const domRecibido = d => sum(d.verifs || [], v => v.monto || 0);
+const domTot = d => { const t = domTotalActual(d); return t == null ? d.total : t; };
+const domFalta = d => domTot(d) - domRecibido(d);
+function domHash(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + "-" + str.length; }
+function domPagoLinea(d) {
+  const rec = domRecibido(d), falta = domFalta(d);
+  if (d.pago === "transferencia") {
+    let t = `💳 <b>Transferencia</b> · ${d.comp ? "envió comprobante" : "sin comprobante"}`;
+    if (rec) t += ` · <b style="color:var(--ok, #3ddc84)">verificado ${fmt(rec)}</b>`; else t += ` · <b style="color:#ffcc4d">sin verificar</b>`;
+    if (rec && falta > 0) t += `<br>Faltan <b>${fmt(falta)}</b>: que transfiera la diferencia o se cobra en efectivo al entregar`;
+    if (falta < 0) t += `<br>Pagó de más: hay que devolverle <b>${fmt(-falta)}</b>`;
+    return t;
+  }
+  let t = `💵 <b>Paga al recibir</b>${domPagaTxt(d) ? " · " + domPagaTxt(d, true) : ""}`;
+  if (rec) t += `<br>Ya transfirió ${fmt(rec)} (verificado) · cobrar <b>${fmt(Math.max(falta, 0))}</b> en efectivo`;
+  return t;
+}
+function domAlertas(d) {
+  const out = [];
+  const otro = webPed.find(x => x.id !== d.id && x.tel === d.tel && Math.abs((x.ts || 0) - (d.ts || 0)) < 20 * 60000);
+  if (otro) out.push(`Posible pedido repetido: el mismo celular hizo el pedido #${esc(otro.cod)}. Revisa antes de confirmar.`);
+  if (d.estado === "porconfirmar" && d.askAt && Date.now() - d.askAt > 20 * 60000) out.push(`Sin respuesta del cliente hace ${Math.round((Date.now() - d.askAt) / 60000)} min. Escríbele o recházalo.`);
+  return out.map(t => `<div class="note" style="margin:6px 0">⚠️ ${t}</div>`).join("");
+}
+function domPagoCliente(d) {
+  const rec = domRecibido(d), falta = domFalta(d);
+  if (d.pago === "transferencia") {
+    if (rec && falta > 0) return `transferiste ${fmt(rec)} y faltan ${fmt(falta)} (puedes transferir la diferencia o pagarla en efectivo al recibir)`;
+    if (rec && falta < 0) return `transferencia verificada; te devolvemos ${fmt(-falta)}`;
+    return rec ? "transferencia verificada" : "transferencia";
+  }
+  return "al recibir" + (domPagaTxt(d) ? ", " + domPagaTxt(d) : "");
+}
+function domBotones(d) {
+  const id = esc(d.id), tr = d.pago === "transferencia", falta = domFalta(d), sinVer = tr && falta > 0;
+  const b = (act, txt, pri) => `<button class="btn${pri ? " pri" : ""}" data-act="${act}" data-id="${id}">${txt}</button>`;
+  let r1 = "", r2 = "";
+  if (d.comp) r1 += b("domcomp", "Ver comprobante");
+  r1 += b("domwa", "WhatsApp");
+  if (d.ubic) r1 += `<a class="btn" href="${esc(d.ubic)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Mapa</a>`;
+  if (d.estado !== "enviado") r1 += b("dompago", "Cambiar pago");
+  if (d.estado === "nuevo") r2 = b("domrech", "Rechazar") + b("domedit", "Editar") + (sinVer ? b("domverif", "Verificar pago", true) : b("domask", "Pedir confirmación", true));
+  if (d.estado === "porconfirmar") r2 = b("domno", "Dijo NO") + b("domedit", "Editar") + (sinVer ? b("domverif", "Verificar pago", true) : b("domconf", "Dijo SÍ", true));
+  if (d.estado === "confirmado") r2 = b("domrech", "Cancelar") + b("domedit", "Editar") + (sinVer && domRecibido(d) === 0 ? b("domverif", "Verificar pago", true) : b("domenv", "Salió a entregar", true));
+  if (d.estado === "enviado") r2 = b("domnoent", "No se entregó") + b("domentr", "Entregado · cobrar", true);
+  let extra = "";
+  if (d.estado === "porconfirmar") extra = `<div class="muted small" style="margin-top:8px">Se le envió el pedido para que responda SI, NO o EDITAR. <button class="linkbtn" data-act="domask" data-id="${id}">Reenviar mensaje</button></div>`;
+  if (tr && d.estado === "nuevo" && sinVer) extra = `<div class="muted small" style="margin-top:8px">Antes de pedirle confirmación, verifica que la plata sí llegó.</div>`;
+  if (tr && falta > 0 && domRecibido(d) > 0 && d.estado !== "enviado") extra += `<div class="muted small" style="margin-top:6px"><button class="linkbtn" data-act="domverif" data-id="${id}">Verificar la diferencia</button></div>`;
+  return `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${r1}</div><div class="row" style="gap:8px;margin-top:8px">${r2}</div>${extra}`;
+}
+async function domVerifModal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const falta = Math.max(domFalta(d), 0), c = webCfg();
+  let dup = "";
+  if (d.comp) {
+    const h = domHash(d.comp);
+    const otro = webPed.find(x => x.id !== d.id && x.comp && domHash(x.comp) === h);
+    if (otro) dup = `#${otro.cod}`;
+    else if (Store.db) { try { const sn = await Store.db.collection("webpedidos").where("compH", "==", h).get(); const o = sn.docs.find(x => x.id !== d.id); if (o) dup = "#" + (o.data().cod || ""); } catch (e) {} }
+  }
+  openModal(hd("Verificar pago #" + esc(d.cod), esc(d.nombre) + " · " + esc(d.tel)) +
+    (dup ? `<div class="note" style="border-color:#ff6b6b;margin-bottom:10px">🚨 <b>Este comprobante ya se usó en el pedido ${esc(dup)}.</b> Puede ser un comprobante viejo. No despaches sin ver la plata en la cuenta.</div>` : "") +
+    (d.comp ? `<img src="${d.comp}" alt="Comprobante" style="width:100%;max-height:340px;object-fit:contain;border-radius:12px;display:block;background:#000">` : `<div class="note">El cliente no adjuntó comprobante. Pídeselo por WhatsApp o revisa directamente la cuenta.</div>`) +
+    `<div class="note" style="margin:10px 0"><b>Verifica en la app de Bancolombia</b>, no en la foto:<br>1. Que la transferencia sea de <b>hoy</b> y la hora coincida.<br>2. Que el monto sea <b>${fmt(falta)}</b>.<br>3. Que llegó a la llave ${esc(c.llave || "")} (LÍQUIDOS MARKET).<br>Una foto se puede editar o reenviar; lo que vale es que la plata esté en la cuenta.</div>
+     <div class="field"><label>¿Cuánto llegó a la cuenta?</label><input id="dvMonto" inputmode="numeric" value="${falta}"></div>
+     <div class="row" style="gap:8px"><button class="btn" data-act="domvermal" data-id="${esc(id)}">No llegó / no coincide</button><button class="btn pri" data-act="domverok" data-id="${esc(id)}">Verificado ✓</button></div>`);
+}
+async function domVerifOk(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const monto = digits($("#dvMonto").value);
+  if (!monto) { toast("Escribe cuánto llegó"); return; }
+  const verifs = (d.verifs || []).concat([{ monto, by: ME || "", at: Date.now() }]);
+  const extra = { verifs }; if (d.comp) extra.compH = domHash(d.comp);
+  try {
+    await domGuardar(d, extra); closeModal();
+    const nd = Object.assign({}, d, extra), falta = domFalta(nd);
+    toast(falta > 0 ? `Verificado ${fmt(monto)}. Faltan ${fmt(falta)}.` : falta < 0 ? `Verificado. Pagó ${fmt(-falta)} de más: hay que devolverle.` : "Pago verificado ✓");
+    renderAll();
+  } catch (e) { writeErr(e); }
+}
+function domVerifMal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  closeModal();
+  window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, revisamos la cuenta y no vemos tu transferencia de ${fmt(Math.max(domFalta(d), 0))} para el pedido *#${d.cod}*. ¿Puedes revisarla y enviarnos el comprobante de nuevo? Si prefieres, puedes pagar en efectivo cuando llegue el domiciliario.`), "_blank");
+}
+function domPagoModal(id) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const t = domTot(d), rec = domRecibido(d), resto = Math.max(t - rec, 0);
+  const bills = [20000, 50000, 100000].filter(x => x > resto);
+  openModal(hd("Cambiar forma de pago #" + esc(d.cod), `Hoy: ${d.pago === "transferencia" ? "transferencia" : "al recibir"}${rec ? " · ya verificado " + fmt(rec) : ""}`) +
+    `<h3 class="muted small" style="margin:6px 0">PAGARÁ POR TRANSFERENCIA</h3><div class="opts" style="grid-template-columns:1fr"><button data-act="dompagook" data-id="${esc(id)}" data-m="transferencia">Transferencia${resto ? " de " + fmt(resto) : ""} (hay que verificarla)</button></div>
+     <h3 class="muted small" style="margin:12px 0 6px">PAGARÁ EN EFECTIVO AL RECIBIR${resto ? " · " + fmt(resto) : ""}</h3>
+     <div class="opts" style="grid-template-columns:1fr 1fr"><button data-act="dompagook" data-id="${esc(id)}" data-m="contraentrega" data-v="${resto}">Pago exacto</button>${bills.map(x => `<button data-act="dompagook" data-id="${esc(id)}" data-m="contraentrega" data-v="${x}">Con ${fmt(x)}</button>`).join("")}</div>
+     ${rec ? `<p class="muted small" style="margin-top:10px">Lo ya verificado (${fmt(rec)}) se respeta: en efectivo solo se cobra lo que falta.</p>` : ""}
+     <button class="btn block" style="margin-top:12px" data-act="close">Volver</button>`);
+}
+async function domPagoSave(id, modo, v) {
+  const d = webPed.find(x => x.id === id); if (!d) return;
+  const extra = { pago: modo, pagoCambio: { at: Date.now(), by: ME || "", de: d.pago } };
+  if (modo === "contraentrega") extra.paga = Number(v) || 0;
+  try {
+    await domGuardar(d, extra); closeModal(); renderAll();
+    const nd = Object.assign({}, d, extra);
+    toast(modo === "transferencia" ? "Ahora es por transferencia: verifícala antes de despachar" : "Ahora paga en efectivo al recibir");
+    if (["porconfirmar", "confirmado"].includes(d.estado)) window.open(waCliente(d, `Listo ${d.nombre.split(" ")[0]}, cambiamos la forma de pago de tu pedido *#${d.cod}*: ${domPagoCliente(nd)}.${modo === "transferencia" ? `\nLlave Bre-B: ${webCfg().llave || ""} (LÍQUIDOS MARKET). Envíanos el comprobante por aquí.` : ""}`), "_blank");
+  } catch (e) { writeErr(e); }
+}
 // con cuánto paga el cliente al recibir (para llevar el vuelto)
 function domPagaTxt(d, interno) {
   if (d.pago !== "contraentrega" || d.paga == null) return "";
-  const t = d.items ? sum(d.items, it => (domPrecio(it) == null ? it.p : domPrecio(it)) * it.q) : d.total;
+  const t = (d.items ? sum(d.items, it => (domPrecio(it) == null ? it.p : domPrecio(it)) * it.q) : d.total) - sum(d.verifs || [], v => v.monto || 0);
   if (d.paga === 0) return "por transferencia";
   if (d.paga > t) return interno ? `con <b>${fmt(d.paga)}</b> → llevar <b>${fmt(d.paga - t)}</b> de vuelto` : `en efectivo con ${fmt(d.paga)} (te llevamos ${fmt(d.paga - t)} de vuelto)`;
   if (d.paga === t) return "pago exacto en efectivo";
@@ -2832,7 +2933,7 @@ async function domPedirConf(id) {
   try {
     await domGuardar(d, { estado: "porconfirmar", items, total, askAt: Date.now(), askBy: ME || "" });
     const nd = Object.assign({}, d, { items, total });
-    const msg = `Hola ${d.nombre.split(" ")[0]}, recibimos tu pedido *#${d.cod}* en Líquidos Market:\n\n${domResumen(nd)}\n\n*Total: ${fmt(total)}*\nDomicilio: gratis\nPago: ${d.pago === "transferencia" ? (d.comp ? "transferencia (recibimos tu comprobante)" : "transferencia") : "al recibir" + (domPagaTxt(nd) ? ", " + domPagaTxt(nd) : "")}\nEntrega: ${d.dir}\n\n¿Confirmas tu pedido? Responde:\n*SI* para confirmar\n*NO* para cancelar\n*EDITAR* si quieres cambiar algo`;
+    const msg = `Hola ${d.nombre.split(" ")[0]}, recibimos tu pedido *#${d.cod}* en Líquidos Market:\n\n${domResumen(nd)}\n\n*Total: ${fmt(total)}*\nDomicilio: gratis\nPago: ${domPagoCliente(nd)}\nEntrega: ${d.dir}\n\n¿Confirmas tu pedido? Responde:\n*SI* para confirmar\n*NO* para cancelar\n*EDITAR* si quieres cambiar algo`;
     window.open(waCliente(d, msg), "_blank");
   } catch (e) { writeErr(e); }
 }
@@ -2894,6 +2995,7 @@ async function domEditSave() {
 }
 async function domConfirmar(id) {
   const d = webPed.find(x => x.id === id); if (!d || !["nuevo", "porconfirmar"].includes(d.estado)) return;
+  if (d.pago === "transferencia" && domFalta(d) > 0) { toast("Primero verifica la transferencia"); domVerifModal(id); return; }
   if (diaCerrado()) { avisoDiaCerrado(); return; }
   const faltan = (d.items || []).filter(it => domPrecio(it) == null);
   if (faltan.length) { toast("Hay productos que ya no están en el catálogo. Escríbele al cliente o recházalo."); return; }
@@ -2914,14 +3016,15 @@ async function domConfirmar(id) {
     window.open(waCliente(d, msg), "_blank");
   } catch (e) { writeErr(e); }
 }
-function domRechazarModal(id) {
+function domRechazarModal(id, noEnt) {
   const d = webPed.find(x => x.id === id); if (!d) return;
-  const ms = ["Se agotó un producto", "Fuera de la zona de cobertura", "El pago no llegó", "Ya cerramos", "El cliente canceló"];
+  const ms = noEnt ? ["El cliente no estaba", "El cliente ya no lo quiso", "Dirección equivocada", "No pagó al recibir"] : ["Se agotó un producto", "Fuera de la zona de cobertura", "El pago no llegó", "Ya cerramos", "El cliente canceló"];
   openModal(hd(d.estado === "nuevo" ? "Rechazar pedido #" + esc(d.cod) : "Cancelar pedido #" + esc(d.cod), "Elige el motivo. Se le avisa al cliente por WhatsApp.") +
     `<div class="opts" style="grid-template-columns:1fr">${ms.map(m => `<button data-act="domrechok" data-id="${esc(id)}" data-m="${esc(m)}">${esc(m)}</button>`).join("")}</div>${d.tab ? '<p class="muted small" style="margin-top:10px">La cuenta de este domicilio se borra (si todavía no se ha cobrado).</p>' : ""}`);
 }
 async function domRechazar(id, motivo) {
   const d = webPed.find(x => x.id === id); if (!d) return;
+  domCerrando.add(d.id); // que no se marque "entregado" al borrar la cuenta
   try {
     if (d.tab && st.tabs.find(t => t.id === d.tab)) {
       const its = st.items.filter(i => i.tab === d.tab);
@@ -2933,7 +3036,7 @@ async function domRechazar(id, motivo) {
     }
     await domGuardar(d, { estado: "rechazado", abierto: false, motivo, finAt: Date.now(), finBy: ME || "" });
     closeModal(); renderAll();
-    window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, qué pena. No podemos despachar tu pedido #${d.cod}: ${motivo.toLowerCase()}.${d.pago === "transferencia" && d.comp ? " Si ya transferiste, te devolvemos el dinero; respóndenos este mensaje." : ""}`), "_blank");
+    window.open(waCliente(d, `Hola ${d.nombre.split(" ")[0]}, qué pena. No podemos despachar tu pedido #${d.cod}: ${motivo.toLowerCase()}.${domRecibido(d) ? ` Te devolvemos los ${fmt(domRecibido(d))} que transferiste; respóndenos con la cuenta o llave donde te los enviamos.` : ""}`), "_blank");
   } catch (e) { writeErr(e); }
 }
 // un domicilio en camino cuya cuenta ya se cobró queda entregado solo
@@ -2957,8 +3060,13 @@ async function domEstado(id, est) {
       const abierta = d.tab && st.tabs.find(t => t.id === d.tab);
       if (abierta) {
         selectTarget(d.tab); showView("vender"); startPay();
-        if (typeof pay === "object" && pay) { pay.method = d.pago === "transferencia" ? "tr" : "cash"; renderPay(); }
-        toast(d.pago === "transferencia" ? "Cobra por transferencia para terminar la entrega" : `Cobra en efectivo${d.paga > d.total ? " (pagó con " + fmt(d.paga) + ")" : ""} para terminar la entrega`);
+        if (typeof pay === "object" && pay) {
+          const rec = Math.min(domRecibido(d), pay.total), resto = pay.total - rec;
+          pay.method = rec <= 0 ? "cash" : resto <= 0 ? "tr" : "mix"; renderPay();
+          if (pay.method === "mix" && $("#cashPart")) { $("#cashPart").value = String(resto); updPay(); }
+          if (pay.method === "cash" && d.paga > pay.total && $("#recv")) { $("#recv").value = String(d.paga); updPay(); }
+          toast(pay.method === "tr" ? "Transferencia verificada: registra la venta" : pay.method === "mix" ? `Llegaron ${fmt(rec)} por transferencia; cobra ${fmt(resto)} en efectivo` : `Cobra en efectivo${d.paga > pay.total ? " (pagó con " + fmt(d.paga) + ")" : ""}`);
+        }
         return;
       }
       await domGuardar(d, { estado: "entregado", abierto: false, finAt: Date.now(), finBy: ME || "" });
@@ -3734,6 +3842,12 @@ document.addEventListener("click", async e => {
     case "findel": finDel(id); break;
     case "domconf": domConfirmar(id); break;
     case "domask": domPedirConf(id); break;
+    case "domverif": domVerifModal(id); break;
+    case "domverok": domVerifOk(id); break;
+    case "domvermal": domVerifMal(id); break;
+    case "dompago": domPagoModal(id); break;
+    case "dompagook": domPagoSave(id, el.dataset.m, el.dataset.v); break;
+    case "domnoent": domRechazarModal(id, true); break;
     case "domno": domRechazar(id, "El cliente canceló"); break;
     case "domedit": domEditModal(id); break;
     case "dedq": domEditQ(el.dataset.k, Number(el.dataset.d)); break;
