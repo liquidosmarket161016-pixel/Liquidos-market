@@ -2782,7 +2782,7 @@ function renderDomis() {
     h += `<div class="box" style="padding:12px 14px;${d.estado === "nuevo" ? "border-color:#fff" : ""}">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b style="font-size:16px">#${esc(d.cod)} · ${esc(d.nombre)}</b><b class="num" style="font-size:16px">${fmt(d.total)}</b></div>
       <div class="muted small" style="margin:3px 0 8px">${hora(d.ts)} · ${DOM_EST[d.estado] || esc(d.estado)}</div>
-      <div class="small" style="margin-bottom:6px">${d.pago === "transferencia" ? `💳 <b>Transferencia</b> · ${d.comp ? "envió comprobante" : "sin comprobante"}` : "💵 <b>Paga al recibir</b>"}</div>
+      <div class="small" style="margin-bottom:6px">${d.pago === "transferencia" ? `💳 <b>Transferencia</b> · ${d.comp ? "envió comprobante" : "sin comprobante"}` : `💵 <b>Paga al recibir</b>${domPagaTxt(d) ? " · " + domPagaTxt(d, true) : ""}`}</div>
       <div class="small">🏠 ${esc(d.dir)}${d.indic ? `<br>📝 ${esc(d.indic)}` : ""}<br>📱 ${esc(d.tel)}</div>
       <div style="margin:10px 0;border-top:1px solid var(--line);padding-top:8px">${(d.items || []).map(it => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span>${it.q} × ${esc(it.n)}${it.v ? ` <span class="muted">· ${esc(it.v)}</span>` : ""}</span><span class="num">${fmt(it.p * it.q)}</span></div>`).join("")}</div>
       ${cambio ? `<div class="note" style="margin:6px 0">⚠️ ${tAct === null ? "Un producto del pedido ya no está en el catálogo." : `Los precios cambiaron desde que pidió: hoy suma <b>${fmt(tAct)}</b>. La cuenta se arma con los precios de hoy.`}</div>` : ""}
@@ -2811,6 +2811,15 @@ function domComp(id) {
   openModal(hd("Comprobante #" + esc(d.cod), `${esc(d.nombre)} · pedido por ${fmt(d.total)}`) + `<img src="${d.comp}" alt="Comprobante" style="width:100%;border-radius:12px;display:block"><p class="muted small" style="margin:10px 0">Revisa en la app del banco o Nequi que la plata sí llegó antes de despachar.</p><button class="btn block" data-act="close">Listo</button>`);
 }
 async function domGuardar(d, cambios) { const { id, ...rest } = d; await Store.set("webpedidos/" + id, Object.assign({}, rest, cambios)); }
+// con cuánto paga el cliente al recibir (para llevar el vuelto)
+function domPagaTxt(d, interno) {
+  if (d.pago !== "contraentrega" || d.paga == null) return "";
+  const t = d.items ? sum(d.items, it => (domPrecio(it) == null ? it.p : domPrecio(it)) * it.q) : d.total;
+  if (d.paga === 0) return "por transferencia";
+  if (d.paga > t) return interno ? `con <b>${fmt(d.paga)}</b> → llevar <b>${fmt(d.paga - t)}</b> de vuelto` : `en efectivo con ${fmt(d.paga)} (te llevamos ${fmt(d.paga - t)} de vuelto)`;
+  if (d.paga === t) return "pago exacto en efectivo";
+  return interno ? `con ${fmt(d.paga)} ⚠️ ya no alcanza (el total cambió)` : `en efectivo`;
+}
 // el primer mensaje: el cliente revisa su pedido y responde SI, NO o EDITAR
 function domResumen(d) {
   return (d.items || []).map(it => { const p = domPrecio(it); return `- ${it.q} x ${it.n}${it.v ? " (" + it.v + ")" : ""}: ${fmt((p == null ? it.p : p) * it.q)}`; }).join("\n");
@@ -2822,7 +2831,7 @@ async function domPedirConf(id) {
   try {
     await domGuardar(d, { estado: "porconfirmar", items, total, askAt: Date.now(), askBy: ME || "" });
     const nd = Object.assign({}, d, { items, total });
-    const msg = `Hola ${d.nombre.split(" ")[0]}, recibimos tu pedido *#${d.cod}* en Líquidos Market:\n\n${domResumen(nd)}\n\n*Total: ${fmt(total)}*\nDomicilio: gratis\nPago: ${d.pago === "transferencia" ? (d.comp ? "transferencia (recibimos tu comprobante)" : "transferencia") : "al recibir"}\nEntrega: ${d.dir}\n\n¿Confirmas tu pedido? Responde:\n*SI* para confirmar\n*NO* para cancelar\n*EDITAR* si quieres cambiar algo`;
+    const msg = `Hola ${d.nombre.split(" ")[0]}, recibimos tu pedido *#${d.cod}* en Líquidos Market:\n\n${domResumen(nd)}\n\n*Total: ${fmt(total)}*\nDomicilio: gratis\nPago: ${d.pago === "transferencia" ? (d.comp ? "transferencia (recibimos tu comprobante)" : "transferencia") : "al recibir" + (domPagaTxt(nd) ? ", " + domPagaTxt(nd) : "")}\nEntrega: ${d.dir}\n\n¿Confirmas tu pedido? Responde:\n*SI* para confirmar\n*NO* para cancelar\n*EDITAR* si quieres cambiar algo`;
     window.open(waCliente(d, msg), "_blank");
   } catch (e) { writeErr(e); }
 }
@@ -2876,7 +2885,7 @@ async function domConfirmar(id) {
     }
     await domGuardar(d, { estado: "confirmado", tab: tabId, confAt: now, confBy: ME || "" });
     renderAll(); toast("Confirmado. Ya está en Cuentas.");
-    const msg = `Listo ${d.nombre.split(" ")[0]}, tu pedido *#${d.cod}* de Líquidos Market quedó *confirmado* por *${fmt(domTotalActual(d))}*.\n${d.pago === "transferencia" ? "Ya lo estamos alistando." : "Ten listo el pago para cuando llegue el domiciliario."}\nTe avisamos cuando salga.`;
+    const msg = `Listo ${d.nombre.split(" ")[0]}, tu pedido *#${d.cod}* de Líquidos Market quedó *confirmado* por *${fmt(domTotalActual(d))}*.\n${d.pago === "transferencia" ? "Ya lo estamos alistando." : "Ten listo el pago para cuando llegue el domiciliario." + (d.paga > domTotalActual(d) ? ` Te llevamos ${fmt(d.paga - domTotalActual(d))} de vuelto.` : "")}\nTe avisamos cuando salga.`;
     window.open(waCliente(d, msg), "_blank");
   } catch (e) { writeErr(e); }
 }
