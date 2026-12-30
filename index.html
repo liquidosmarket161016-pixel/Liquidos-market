@@ -1501,7 +1501,7 @@ async function logReg(tipo, d) {
   const f = camFoto(tipo); if (f) doc.foto = f;
   try { await Store.set("registro/" + Store.newId(), doc); } catch (e) { console.error(e); }
 }
-const REG_TIPOS = { anulacion: "Venta anulada", cuenta: "Cuenta cancelada", ajuste: "Ajuste de conteo", inicial: "Conteo inicial", entrada: "Entrada de mercancía", salida: "Salida de inventario", producto: "Producto eliminado", turno: "Inicio de turno", cierre: "Cierre del día", gaveta: "Gaveta abierta sin venta", reapertura: "Reapertura de caja", fiado: "Pendiente por cobrar", pagofiado: "Pago de pendiente" };
+const REG_TIPOS = { fiadoanul: "Pendiente anulado", anulacion: "Venta anulada", cuenta: "Cuenta cancelada", ajuste: "Ajuste de conteo", inicial: "Conteo inicial", entrada: "Entrada de mercancía", salida: "Salida de inventario", producto: "Producto eliminado", turno: "Inicio de turno", cierre: "Cierre del día", gaveta: "Gaveta abierta sin venta", reapertura: "Reapertura de caja", fiado: "Pendiente por cobrar", pagofiado: "Pago de pendiente" };
 const resumenItems = its => (its || []).map(i => `${i.q > 1 ? i.q + "× " : ""}${i.n || ""}${i.v ? " (" + i.v + ")" : ""}`).join(", ");
 async function applyStock(lines, sign) {
   for (const l of lines) {
@@ -1778,7 +1778,7 @@ async function saveSalida(pid) {
     closeModal(); renderAll();
   } catch (e) { writeErr(e); }
 }
-const LOCK_ACTS = new Set(["entsave", "salsave", "ajsave"]);
+const LOCK_ACTS = new Set(["entsave", "salsave", "ajsave", "fiadook", "fiadopayok", "fiadoanulok"]);
 let actLock = false;
 const entRec = {};
 // ¿Ya se registró esta misma entrada (mismo producto y cantidad) en los últimos 15 minutos, aquí o en otro equipo?
@@ -3306,6 +3306,7 @@ function regLine(r) {
   else if (r.tipo === "gaveta") { det = r.motivo ? "Motivo: " + esc(r.motivo) : "Desde el botón de la gaveta"; }
   else if (r.tipo === "reapertura") { det = `Reapertura ${r.n} · base ${fmt(r.base || 0)}${r.motivo ? " · " + esc(r.motivo) : ""}`; }
   else if (r.tipo === "fiado") { det = `${esc(r.label)} · autorizó <b>${esc(r.autorizo || "")}</b>${r.detalle ? "<br>" + esc(r.detalle) : ""}`; val = fmt(r.total); }
+  else if (r.tipo === "fiadoanul") { det = `${esc(r.label)} · ${esc(r.nota || "")}${r.devolvio ? " · productos devueltos al inventario" : ""}${r.detalle ? "<br>" + esc(r.detalle) : ""}`; val = fmt(r.total); }
   else if (r.tipo === "pagofiado") { det = `${esc(r.label)} · pagó después de ${r.diasDeuda || 0} día(s)`; val = fmt(r.total); }
   else if (r.tipo === "producto") { det = esc(r.label) + (r.from != null ? ` · tenía ${fq(r.from)}` : ""); }
   else { det = `${esc(r.label)}${r.motivo ? " · " + esc(r.motivo) : ""} · ${r.from != null ? fq(r.from) + " → " : ""}${fq(r.to)}${r.nota ? " · " + esc(r.nota) : ""}`; val = (r.dif > 0 ? "+" : "") + fq(r.dif); }
@@ -3341,7 +3342,7 @@ async function regModal(filtro) {
   if (!isDueno()) return;
   if (filtro === undefined || !regCache) { openModal(hd("Registro de movimientos", "Cargando…") + `<div class="empty">Cargando…</div>`); try { regCache = await regLoad(); } catch (e) { console.error(e); closeModal(); toast("No se pudo cargar el registro. Revisa la conexión."); return; } }
   st._regF = filtro || "todo";
-  const f = filtro || "todo", list = regCache.filter(r => f === "todo" || r.tipo === f || (f === "ajuste" && r.tipo === "inicial") || (f === "caja" && ["turno", "cierre", "gaveta", "reapertura"].includes(r.tipo)) || (f === "fiado" && ["fiado", "pagofiado"].includes(r.tipo)));
+  const f = filtro || "todo", list = regCache.filter(r => f === "todo" || r.tipo === f || (f === "ajuste" && r.tipo === "inicial") || (f === "caja" && ["turno", "cierre", "gaveta", "reapertura"].includes(r.tipo)) || (f === "fiado" && ["fiado", "pagofiado", "fiadoanul"].includes(r.tipo)));
   const chip = (k, l) => `<button class="${f === k ? "on" : ""}" data-act="regf" data-id="${k}">${l}</button>`;
   openModal(hd("Registro de movimientos", "Solo lo ven los socios") + `
     <div class="quick" style="flex-wrap:wrap">${chip("todo", "Todo")}${chip("caja", "Caja")}${chip("fiado", "Pendientes")}${chip("anulacion", "Anulaciones")}${chip("cuenta", "Cuentas canceladas")}${chip("ajuste", "Ajustes")}${chip("entrada", "Entradas")}${chip("salida", "Salidas")}${chip("producto", "Productos eliminados")}</div>
@@ -3586,8 +3587,37 @@ async function saveFiado(tabId) {
 function pendientesBox() {
   if (!canCaja()) return "";
   const l = fiadosPend(); if (!l.length) return "";
-  return `<div class="box" style="margin-top:14px"><h3>Pendientes por cobrar</h3>${l.map(f => { const d = diasDesde(f.at); return `<div class="li"><div class="a"><b>${esc(f.cliente)}</b><span class="muted small">${esc(f.day)} · autorizó ${esc(f.autorizo)} · <span style="${d > 8 ? "color:#ff8a8a;font-weight:700" : ""}">${d === 0 ? "hoy" : "hace " + d + " día" + (d === 1 ? "" : "s")}</span></span></div><div style="display:flex;gap:10px;align-items:center"><b class="num">${fmt(f.total)}</b><button class="btn pri" data-act="fiadocobrar" data-id="${esc(f.id)}">Cobrar</button></div></div>`; }).join("")}
+  return `<div class="box" style="margin-top:14px"><h3>Pendientes por cobrar</h3>${l.map(f => { const d = diasDesde(f.at); return `<div class="li"><div class="a"><b>${esc(f.cliente)}</b><span class="muted small">${esc(f.day)} · autorizó ${esc(f.autorizo)} · <span style="${d > 8 ? "color:#ff8a8a;font-weight:700" : ""}">${d === 0 ? "hoy" : "hace " + d + " día" + (d === 1 ? "" : "s")}</span></span></div><div style="display:flex;gap:10px;align-items:center"><b class="num">${fmt(f.total)}</b>${isDueno() ? `<button class="btn" data-act="fiadoanular" data-id="${esc(f.id)}">Anular</button>` : ""}<button class="btn pri" data-act="fiadocobrar" data-id="${esc(f.id)}">Cobrar</button></div></div>`; }).join("")}
     <div class="muted small" style="margin-top:6px">Total pendiente: <b class="num">${fmt(sum(l, f => f.total))}</b></div></div>`;
+}
+let fa = null;
+function fiadoAnularModal(id) {
+  if (!isDueno()) { toast("Solo un socio puede anular un pendiente"); return; }
+  const f = fiados.find(x => x.id === id); if (!f || f.estado !== "pendiente") return;
+  const dup = fiados.filter(x => x.id !== id && norm(x.cliente) === norm(f.cliente) && x.total === f.total);
+  fa = { id };
+  openModal(hd("Anular pendiente", esc(f.cliente) + " · " + fmt(f.total) + " · " + esc(f.day)) +
+    f.items.map(i => `<div class="li"><div class="a"><b>${esc(vlabel(i.n, i.v))}</b><span class="muted small num">${i.q} × ${fmt(i.p)}</span></div><b class="num">${fmt(i.q * i.p)}</b></div>`).join("") +
+    (dup.length ? `<div class="note" style="margin-top:10px">Hay ${dup.length === 1 ? "otra cuenta" : dup.length + " cuentas"} de ${esc(f.cliente)} por ${fmt(f.total)}: ${dup.map(x => esc(x.day) + " " + hora(x.at) + " (" + (x.estado === "pagado" ? "pagada" : x.estado) + ")").join(", ")}.</div>` : "") + `
+    <div class="field" style="margin-top:12px"><label>Nota de revisión (obligatoria)</label><textarea id="faNota" style="min-height:70px" maxlength="200" placeholder="Ej: se duplicó, el cliente ya pagó"></textarea></div>
+    <label style="display:flex;gap:10px;align-items:flex-start;margin:4px 0 14px"><input type="checkbox" id="faStock" checked style="width:20px;height:20px;margin-top:2px"><span>Devolver estos productos al inventario.<br><span class="muted small">Déjalo marcado si la cuenta es un duplicado: los productos ya salieron con la otra cuenta.</span></span></label>
+    <button class="btn danger block" data-act="fiadoanulok">Anular pendiente</button>
+    <div class="muted small" style="margin-top:8px;text-align:center">No suma ni resta plata de la caja. Queda en el registro con tu nombre y la nota.</div>`);
+}
+async function saveFiadoAnular() {
+  if (!isDueno() || !fa) return;
+  const f = fiados.find(x => x.id === fa.id); if (!f || f.estado !== "pendiente") { closeModal(); return; }
+  const nota = ($("#faNota").value || "").trim(), dev = $("#faStock").checked;
+  if (nota.length < 4) { toast("Escribe la nota de revisión"); $("#faNota").focus(); return; }
+  const now = Date.now();
+  const doc = Object.assign({}, f, { estado: "anulado", anulado: { by: ME, at: now, nota, devolvio: dev } }); delete doc.id;
+  try {
+    await Store.set("fiados/" + f.id, doc);
+    Object.assign(f, { estado: "anulado", anulado: doc.anulado });
+    if (dev) await applyStock(f.items, -1);
+    logReg("fiadoanul", { ref: f.id, label: f.cliente, total: f.total, nota, devolvio: dev, detalle: resumenItems(f.items) });
+    fa = null; closeModal(); renderAll(); toast("Pendiente anulado: " + f.cliente);
+  } catch (e) { writeErr(e); }
 }
 let fp = null;
 function fiadoPayModal(id) {
@@ -3847,6 +3877,9 @@ document.addEventListener("click", async e => {
     try {
       if (a === "entsave") { const [pid, mode] = id.split("|"); await saveEntrada(pid, mode === "more"); }
       else if (a === "salsave") await saveSalida(id);
+      else if (a === "fiadook") await saveFiado(id);
+      else if (a === "fiadopayok") await saveFiadoPago();
+      else if (a === "fiadoanulok") await saveFiadoAnular();
       else await saveAjuste(id);
     } finally { actLock = false; bs.forEach(b => { if (b.isConnected) { b.disabled = false; b.textContent = b.dataset.t; } }); }
     return;
@@ -3945,6 +3978,8 @@ document.addEventListener("click", async e => {
     case "fiadocobrar": fiadoPayModal(id); break;
     case "fiadopm": fp.method = id; fiadoPayDraw(); break;
     case "fiadopayok": saveFiadoPago(); break;
+    case "fiadoanular": fiadoAnularModal(id); break;
+    case "fiadoanulok": saveFiadoAnular(); break;
     case "backup": backupAll(e.target.closest("button")); break;
     case "impick": importPick(); break;
     case "fbout": confirmBox("Cerrar sesión", "Tendrás que entrar de nuevo con Google en este equipo.", "Cerrar sesión", () => firebase.auth().signOut().then(() => location.reload())); break;
