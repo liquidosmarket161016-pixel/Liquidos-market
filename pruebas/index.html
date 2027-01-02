@@ -489,7 +489,7 @@ function renderLic() {
 function licPausaHtml(que) {
   if (!licVe()) return `<div class="box" style="margin:14px;text-align:center;padding:22px 16px"><div style="font-size:30px">⏸️</div><h3 style="margin:8px 0">${esc(que)} está en pausa por ahora</h3><div class="muted">Si la necesitas, pregúntale a un socio. Vender y la caja siguen normal.</div></div>`;
   return `<div class="box" style="margin:14px;text-align:center;padding:22px 16px"><div style="font-size:30px">⏸️</div><h3 style="margin:8px 0">${esc(que)} está en pausa</h3>
-    <div class="muted" style="margin-bottom:14px;line-height:1.5">La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}. Apenas se ponga al día, vuelve a funcionar el mismo día.<br>Vender, la caja y el inventario siguen normal.</div>
+    <div class="muted" style="margin-bottom:14px;line-height:1.5">La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}. Apenas se ponga al día, vuelve a funcionar el mismo día.<br>Vender y la caja siguen normal.</div>
     <a class="btn pri block" href="${licWa()}" target="_blank" rel="noopener" style="text-decoration:none">Escribir a Witix</a></div>`;
 }
 function licAjustesBox() {
