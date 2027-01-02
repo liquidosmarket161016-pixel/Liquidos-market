@@ -445,12 +445,7 @@ const licNoCuentas = () => !licExento() && licNivel() >= 2;
 function licFecha(k) { try { return new Date(k + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "long" }); } catch (e) { return k; } }
 function licWa() { return "https://wa.me/" + WITIX_WA + "?text=" + encodeURIComponent("Hola David, quiero ponerme al día con el pago de Witix POS."); }
 function licTexto(n) {
-  const c = lic.concepto ? " (" + esc(lic.concepto) + ")" : "";
-  let t = `<b>Hola 👋 La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}${c}.</b> `;
-  t += "Mientras se pone al día están en pausa <b>Finanzas, Domicilios, Historial, Cotizar</b> y la descarga de evidencias" +
-    (n >= 2 ? ", y también <b>Inventario</b> y abrir <b>cuentas nuevas</b>" : "") + "." + (n >= 3 ? " El soporte técnico y las actualizaciones también." : "") +
-    (n >= 2 ? " Vender en mostrador, cobrar las cuentas ya abiertas, la caja y el cierre siguen normal." : " Vender, las cuentas, la caja y el inventario siguen normal.");
-  return t;
+  return `<b>Hola 👋 Tienes un pago pendiente de Witix POS desde el ${esc(licFecha(lic.desde))}.</b> Algunas funciones están en pausa hasta ponerte al día.`;
 }
 let licPopPara = null;
 function licAplicarVistas() {
@@ -470,9 +465,9 @@ function licPop() {
   const d = document.createElement("div"); d.id = "licPop";
   d.innerHTML = `<div class="c"><div style="font-size:34px">🔔</div><h2>Recordatorio de pago</h2><div>${licTexto(n)}</div>
     <a class="btn pri block" href="${licWa()}" target="_blank" rel="noopener" style="margin-top:16px;text-decoration:none">Escribir a Witix</a>
-    <button class="x2" id="licPopX" disabled>Cerrar (4)</button></div>`;
+    <button class="x2" id="licPopX" disabled>Cerrar (10)</button></div>`;
   document.body.appendChild(d);
-  let k = 4; const b = d.querySelector("#licPopX");
+  let k = 10; const b = d.querySelector("#licPopX");
   const t = setInterval(() => { k--; if (k > 0) b.textContent = "Cerrar (" + k + ")"; else { clearInterval(t); b.disabled = false; b.textContent = "Cerrar"; } }, 1000);
   b.addEventListener("click", () => { if (!b.disabled) d.remove(); });
 }
@@ -489,7 +484,7 @@ function renderLic() {
 function licPausaHtml(que) {
   if (!licVe()) return `<div class="box" style="margin:14px;text-align:center;padding:22px 16px"><div style="font-size:30px">⏸️</div><h3 style="margin:8px 0">${esc(que)} está en pausa por ahora</h3><div class="muted">Si la necesitas, pregúntale a un socio. Vender y la caja siguen normal.</div></div>`;
   return `<div class="box" style="margin:14px;text-align:center;padding:22px 16px"><div style="font-size:30px">⏸️</div><h3 style="margin:8px 0">${esc(que)} está en pausa</h3>
-    <div class="muted" style="margin-bottom:14px;line-height:1.5">La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}. Apenas se ponga al día, vuelve a funcionar el mismo día.<br>Vender y la caja siguen normal.</div>
+    <div class="muted" style="margin-bottom:14px;line-height:1.5">Vuelve a funcionar apenas se ponga al día el pago de Witix POS.</div>
     <a class="btn pri block" href="${licWa()}" target="_blank" rel="noopener" style="text-decoration:none">Escribir a Witix</a></div>`;
 }
 function licAjustesBox() {
