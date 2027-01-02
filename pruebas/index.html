@@ -39,6 +39,12 @@ header img{height:42px;display:block}
 #licBar .lr{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 #licBar a,#licBar button{font:inherit;font-weight:700;font-size:13px;padding:8px 12px;border-radius:10px;border:1px solid #5a4620;color:#f3e2b8;background:none;text-decoration:none;cursor:pointer}
 #licBar a.p{background:#25d366;border-color:#25d366;color:#000}
+.licoff > *:not(.licPause){display:none !important}
+#licPop{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:20px}
+#licPop .c{background:#161616;border:1px solid #5a4620;border-radius:20px;max-width:420px;width:100%;padding:24px 20px;text-align:center;color:#eee;line-height:1.5}
+#licPop .c h2{font-size:20px;margin:10px 0 8px}
+#licPop .x2{margin-top:10px;width:100%;padding:13px;border-radius:12px;border:1px solid #444;background:none;color:#aaa;font:inherit;font-weight:700}
+#licPop .x2:disabled{opacity:.5}
 .envtag{display:inline-block;background:#fff;color:#000;font-size:11px;font-weight:800;letter-spacing:.08em;border-radius:6px;padding:3px 7px;margin-left:8px;vertical-align:middle}
 
 main{max-width:900px;margin:0 auto;padding:0 0 150px}
@@ -429,17 +435,47 @@ function licNivel() {
   return d < 0 ? 0 : d < 15 ? 1 : d < 30 ? 2 : 3;
 }
 const licVe = () => isDueno() && !isDemo();                  // solo socios y administrador ven el aviso
-const licPausa = () => licNivel() >= 2 && !isAdmin();         // el administrador nunca queda en pausa
+const licPausa = () => licNivel() >= 1 && !isAdmin();         // el administrador nunca queda en pausa
+const LIC_N1 = { fin: "Finanzas", domis: "Domicilios", historial: "Historial", cotizar: "Cotizar" };
+const LIC_N2 = { cuentas: "Cuentas", inventario: "Inventario" };
+function licVistas() { const n = isAdmin() ? 0 : licNivel(); return n >= 2 ? Object.assign({}, LIC_N1, LIC_N2) : n >= 1 ? LIC_N1 : {}; }
+const licNoCuentas = () => !isAdmin() && licNivel() >= 2;
 function licFecha(k) { try { return new Date(k + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "long" }); } catch (e) { return k; } }
 function licWa() { return "https://wa.me/" + WITIX_WA + "?text=" + encodeURIComponent("Hola David, quiero ponerme al día con el pago de Witix POS."); }
 function licTexto(n) {
   const c = lic.concepto ? " (" + esc(lic.concepto) + ")" : "";
   let t = `<b>Hola 👋 La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}${c}.</b> `;
-  if (n === 1) t += "Vender, la caja y el inventario funcionan normal.";
-  else t += "Mientras se pone al día, <b>Finanzas</b> y la <b>descarga de evidencias</b> están en pausa." + (n >= 3 ? " El soporte técnico y las actualizaciones también." : "") + " Vender, la caja, el inventario, los domicilios y los respaldos siguen normal.";
+  t += "Mientras se pone al día están en pausa <b>Finanzas, Domicilios, Historial, Cotizar</b> y la descarga de evidencias" +
+    (n >= 2 ? ", y también <b>Inventario</b> y abrir <b>cuentas nuevas</b>" : "") + "." + (n >= 3 ? " El soporte técnico y las actualizaciones también." : "") +
+    (n >= 2 ? " Vender en mostrador, cobrar las cuentas ya abiertas, la caja y el cierre siguen normal." : " Vender, las cuentas, la caja y el inventario siguen normal.");
   return t;
 }
+let licPopPara = null;
+function licAplicarVistas() {
+  const v = licVistas();
+  for (const id of ["fin", "domis", "historial", "cotizar", "cuentas", "inventario"]) {
+    const sec = $("#v-" + id); if (!sec) continue;
+    const on = !!v[id]; sec.classList.toggle("licoff", on);
+    let pn = sec.querySelector(":scope > .licPause");
+    if (on) { if (!pn) { pn = document.createElement("div"); pn.className = "licPause"; sec.prepend(pn); } pn.innerHTML = licPausaHtml(v[id]); }
+    else if (pn) pn.remove();
+  }
+}
+function licPop() {
+  const n = licNivel();
+  if (!n || !licVe() || isAdmin() || !ME || licPopPara === ME || $("#licPop") || $("#ov").classList.contains("show")) return;
+  licPopPara = ME;
+  const d = document.createElement("div"); d.id = "licPop";
+  d.innerHTML = `<div class="c"><div style="font-size:34px">🔔</div><h2>Recordatorio de pago</h2><div>${licTexto(n)}</div>
+    <a class="btn pri block" href="${licWa()}" target="_blank" rel="noopener" style="margin-top:16px;text-decoration:none">Escribir a Witix</a>
+    <button class="x2" id="licPopX" disabled>Cerrar (4)</button></div>`;
+  document.body.appendChild(d);
+  let k = 4; const b = d.querySelector("#licPopX");
+  const t = setInterval(() => { k--; if (k > 0) b.textContent = "Cerrar (" + k + ")"; else { clearInterval(t); b.disabled = false; b.textContent = "Cerrar"; } }, 1000);
+  b.addEventListener("click", () => { if (!b.disabled) d.remove(); });
+}
 function renderLic() {
+  licAplicarVistas(); setTimeout(licPop, 0);
   const b = $("#licBar"); if (!b) return;
   const n = licNivel();
   let oculto = false; try { oculto = n === 1 && localStorage.getItem("lic_oculto") === st.today; } catch (e) {}
@@ -449,6 +485,7 @@ function renderLic() {
   b.classList.add("show");
 }
 function licPausaHtml(que) {
+  if (!licVe()) return `<div class="box" style="margin:14px;text-align:center;padding:22px 16px"><div style="font-size:30px">⏸️</div><h3 style="margin:8px 0">${esc(que)} está en pausa por ahora</h3><div class="muted">Si la necesitas, pregúntale a un socio. Vender y la caja siguen normal.</div></div>`;
   return `<div class="box" style="margin:14px;text-align:center;padding:22px 16px"><div style="font-size:30px">⏸️</div><h3 style="margin:8px 0">${esc(que)} está en pausa</h3>
     <div class="muted" style="margin-bottom:14px;line-height:1.5">La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}. Apenas se ponga al día, vuelve a funcionar el mismo día.<br>Vender, la caja y el inventario siguen normal.</div>
     <a class="btn pri block" href="${licWa()}" target="_blank" rel="noopener" style="text-decoration:none">Escribir a Witix</a></div>`;
@@ -456,8 +493,8 @@ function licPausaHtml(que) {
 function licAjustesBox() {
   if (!isAdmin()) return "";
   const l = lic || {}, n = licNivel();
-  const est = ["Al día", "Aviso (días 0 a 14)", "Funciones en pausa (días 15 a 29)", "Sin soporte (día 30 en adelante)"][n];
-  return `<div class="box"><h3>Licencia Witix POS</h3><div class="muted small" style="padding:2px 0 10px">Solo lo ves tú. Estado actual: <b>${est}</b>. Nunca bloquea vender, la caja, el inventario, los domicilios ni los respaldos.</div>
+  const est = ["Al día", "Nivel 1 (días 0 a 14): pausa de Finanzas, Domicilios, Historial y Cotizar", "Nivel 2 (días 15 a 29): además Inventario y cuentas nuevas", "Nivel 3 (día 30 en adelante): además sin soporte"][n];
+  return `<div class="box"><h3>Licencia Witix POS</h3><div class="muted small" style="padding:2px 0 10px">Solo lo ves tú. Estado actual: <b>${est}</b>. Nunca bloquea vender en mostrador, cobrar cuentas abiertas, la caja, el cierre ni los respaldos.</div>
     <div class="field"><label>Estado del pago</label><select id="licPend"><option value="0" ${!l.pendiente ? "selected" : ""}>Al día</option><option value="1" ${l.pendiente ? "selected" : ""}>Pago pendiente</option></select></div>
     <div class="field"><label>Pendiente desde (fecha en que venció)</label><input id="licDesde" type="date" value="${esc(l.desde || st.today)}"></div>
     <div class="field"><label>Concepto (opcional)</label><input id="licConc" maxlength="60" placeholder="Ej: cuota 1 del desarrollo" value="${esc(l.concepto || "")}"></div>
@@ -859,6 +896,7 @@ async function setTurno(socio, base, apertura) {
 
 /* Abrir cuenta */
 function newTabModal() {
+  if (licNoCuentas()) { openModal(licPausaHtml("Abrir cuentas nuevas")); return; }
   const used = new Set(st.tabs.map(t => t.name));
   openModal(hd("Abrir cuenta") +
     `<div class="opts" style="grid-template-columns:1fr 1fr">${MESAS.map(m => `<button data-act="mkmesa" data-id="${m}" ${used.has(m) ? "disabled" : ""}>${m}${used.has(m) ? "<br><small>abierta</small>" : ""}</button>`).join("")}</div>
@@ -2776,6 +2814,7 @@ async function webPublish(cfg) {
   if (webPubBusy) return; webPubBusy = true;
   try {
     cfg = cfg || webCfg();
+    if (licNivel() >= 1) cfg = Object.assign({}, cfg, { abierta: false, msgCerrado: "Por ahora no recibimos pedidos por aquí. Escríbenos por WhatsApp y te atendemos." });
     const productos = webSnapshot(cfg);
     const same = webCat && JSON.stringify(webCat.productos || []) === JSON.stringify(productos) && JSON.stringify(webCat.cfg || {}) === JSON.stringify(cfg);
     if (same) return;
