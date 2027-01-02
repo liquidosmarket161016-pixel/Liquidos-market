@@ -434,12 +434,14 @@ function licNivel() {
   const d = Math.floor((new Date(st.today + "T12:00:00") - new Date(lic.desde + "T12:00:00")) / 864e5);
   return d < 0 ? 0 : d < 15 ? 1 : d < 30 ? 2 : 3;
 }
+let licSim = false;                                           // el administrador viendo la app como un socio
 const licVe = () => isDueno() && !isDemo();                  // solo socios y administrador ven el aviso
-const licPausa = () => licNivel() >= 1 && !isAdmin();         // el administrador nunca queda en pausa
+const licExento = () => isAdmin() && !licSim;
+const licPausa = () => licNivel() >= 1 && !licExento();         // el administrador nunca queda en pausa
 const LIC_N1 = { fin: "Finanzas", domis: "Domicilios", historial: "Historial", cotizar: "Cotizar" };
 const LIC_N2 = { cuentas: "Cuentas", inventario: "Inventario" };
-function licVistas() { const n = isAdmin() ? 0 : licNivel(); return n >= 2 ? Object.assign({}, LIC_N1, LIC_N2) : n >= 1 ? LIC_N1 : {}; }
-const licNoCuentas = () => !isAdmin() && licNivel() >= 2;
+function licVistas() { const n = licExento() ? 0 : licNivel(); return n >= 2 ? Object.assign({}, LIC_N1, LIC_N2) : n >= 1 ? LIC_N1 : {}; }
+const licNoCuentas = () => !licExento() && licNivel() >= 2;
 function licFecha(k) { try { return new Date(k + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "long" }); } catch (e) { return k; } }
 function licWa() { return "https://wa.me/" + WITIX_WA + "?text=" + encodeURIComponent("Hola David, quiero ponerme al día con el pago de Witix POS."); }
 function licTexto(n) {
@@ -463,7 +465,7 @@ function licAplicarVistas() {
 }
 function licPop() {
   const n = licNivel();
-  if (!n || !licVe() || isAdmin() || !ME || licPopPara === ME || $("#licPop") || $("#ov").classList.contains("show")) return;
+  if (!n || !licVe() || licExento() || !ME || licPopPara === ME || $("#licPop") || $("#ov").classList.contains("show")) return;
   licPopPara = ME;
   const d = document.createElement("div"); d.id = "licPop";
   d.innerHTML = `<div class="c"><div style="font-size:34px">🔔</div><h2>Recordatorio de pago</h2><div>${licTexto(n)}</div>
@@ -480,8 +482,8 @@ function renderLic() {
   const n = licNivel();
   let oculto = false; try { oculto = n === 1 && localStorage.getItem("lic_oculto") === st.today; } catch (e) {}
   if (!n || !licVe() || oculto) { b.classList.remove("show"); b.innerHTML = ""; return; }
-  b.innerHTML = licTexto(n) + (isAdmin() ? `<div class="muted small" style="margin-top:6px">Vista de administrador: a ti no se te pausa nada.</div>` : "") +
-    `<div class="lr"><a class="p" href="${licWa()}" target="_blank" rel="noopener">Escribir a Witix</a>${n === 1 ? `<button data-act="licocultar">Recordar mañana</button>` : ""}</div>`;
+  b.innerHTML = licTexto(n) + (licSim ? `<div style="margin-top:8px"><b>Simulación:</b> así lo ve un socio.</div>` : isAdmin() ? `<div class="muted small" style="margin-top:6px">Vista de administrador: a ti no se te pausa nada.</div>` : "") +
+    `<div class="lr"><a class="p" href="${licWa()}" target="_blank" rel="noopener">Escribir a Witix</a>${n === 1 ? `<button data-act="licocultar">Recordar mañana</button>` : ""}${licSim ? `<button data-act="licsimfin">Terminar simulación</button>` : ""}</div>`;
   b.classList.add("show");
 }
 function licPausaHtml(que) {
@@ -498,7 +500,23 @@ function licAjustesBox() {
     <div class="field"><label>Estado del pago</label><select id="licPend"><option value="0" ${!l.pendiente ? "selected" : ""}>Al día</option><option value="1" ${l.pendiente ? "selected" : ""}>Pago pendiente</option></select></div>
     <div class="field"><label>Pendiente desde (fecha en que venció)</label><input id="licDesde" type="date" value="${esc(l.desde || st.today)}"></div>
     <div class="field"><label>Concepto (opcional)</label><input id="licConc" maxlength="60" placeholder="Ej: cuota 1 del desarrollo" value="${esc(l.concepto || "")}"></div>
-    <button class="btn pri block" data-act="licsave">Guardar</button></div>`;
+    <button class="btn pri block" data-act="licsave">Guardar</button>
+    ${ENV !== "prod" ? `<div class="muted small" style="padding:14px 0 8px">Simular en pruebas, viendo la app como un socio:</div>
+    <div class="row" style="gap:8px"><button class="btn" data-act="licsim" data-id="1">Nivel 1</button><button class="btn" data-act="licsim" data-id="2">Nivel 2</button><button class="btn" data-act="licsim" data-id="3">Nivel 3</button></div>
+    ${licSim || (lic && lic.pendiente) ? `<button class="btn block" style="margin-top:8px" data-act="licsimfin">Terminar simulación y dejar al día</button>` : ""}` : ""}</div>`;
+}
+async function licSim1(n) {
+  if (!isAdmin() || ENV === "prod") return;
+  const d = new Date(st.today + "T12:00:00"); d.setDate(d.getDate() - [0, 0, 15, 30][n]);
+  const desde = dayKey(d.getTime());
+  const doc = { pendiente: true, desde, concepto: "simulación de prueba", at: Date.now(), by: ME };
+  try { await Store.set("config/licencia", doc); lic = doc; licSim = true; licPopPara = null; showView("vender"); toast("Simulando nivel " + n + " como socio"); }
+  catch (e) { writeErr(e); }
+}
+async function licSimFin() {
+  licSim = false;
+  if (ENV !== "prod" && isAdmin()) { const doc = { pendiente: false, desde: st.today, concepto: "", at: Date.now(), by: ME }; try { await Store.set("config/licencia", doc); lic = doc; } catch (e) { writeErr(e); } }
+  renderAll(); toast("Simulación terminada: licencia al día");
 }
 async function licSave() {
   if (!isAdmin()) return;
@@ -3996,6 +4014,8 @@ document.addEventListener("click", async e => {
     case "bcman": { const v = ($("#bf_in").value || "").trim(); if (v.length < 3) { toast("Escanea o escribe el código"); break; } bcFillSave(v); break; }
     case "finopen": showView("fin"); break;
     case "licsave": licSave(); break;
+    case "licsim": licSim1(Number(id)); break;
+    case "licsimfin": licSimFin(); break;
     case "licocultar": try { localStorage.setItem("lic_oculto", st.today); } catch (e) {} renderLic(); break;
     case "finback": showView("ajustes"); break;
     case "finmes": if (fin) { fin.mes = shiftMes(fin.mes, Number(id)); renderFin(); } break;
