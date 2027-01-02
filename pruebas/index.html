@@ -33,6 +33,12 @@ header img{height:42px;display:block}
 #banner{display:none;background:#262626;color:#ddd;font-size:13px;padding:8px 14px;text-align:center;border-bottom:1px solid var(--line)}
 #banner.show{display:block}
 #banner.demo{background:#fff;color:#000;font-weight:700}
+#licBar{display:none;margin:10px 12px 0;padding:12px 14px;border-radius:14px;background:#1f1a10;border:1px solid #5a4620;color:#f3e2b8;font-size:13.5px;line-height:1.45}
+#licBar.show{display:block}
+#licBar b{color:#fff}
+#licBar .lr{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#licBar a,#licBar button{font:inherit;font-weight:700;font-size:13px;padding:8px 12px;border-radius:10px;border:1px solid #5a4620;color:#f3e2b8;background:none;text-decoration:none;cursor:pointer}
+#licBar a.p{background:#25d366;border-color:#25d366;color:#000}
 .envtag{display:inline-block;background:#fff;color:#000;font-size:11px;font-weight:800;letter-spacing:.08em;border-radius:6px;padding:3px 7px;margin-left:8px;vertical-align:middle}
 
 main{max-width:900px;margin:0 auto;padding:0 0 150px}
@@ -209,6 +215,7 @@ textarea{width:100%;min-height:200px;background:var(--card2);color:var(--tx);bor
   <button class="turno none" id="turnoBtn" data-act="me"><span class="dot"></span><span id="turnoTx">¿Quién eres?</span></button></div>
 </header>
 <div id="banner"></div>
+<div id="licBar"></div>
 
 <main>
   <!-- VENDER -->
@@ -412,6 +419,57 @@ function showBanner() {
   else if (st.stale) msg = "No se pudo conectar todavía; lo que ves puede estar desactualizado.";
   b.textContent = msg; b.classList.toggle("show", !!msg);
 }
+/* ---------- licencia Witix POS: recordatorio amable de pago pendiente ----------
+   Nunca bloquea vender, cobrar, la caja, el inventario, los domicilios ni los respaldos. */
+let lic = null;
+const WITIX_WA = "573156077643";
+function licNivel() {
+  if (!lic || !lic.pendiente || !lic.desde) return 0;
+  const d = Math.floor((new Date(st.today + "T12:00:00") - new Date(lic.desde + "T12:00:00")) / 864e5);
+  return d < 0 ? 0 : d < 15 ? 1 : d < 30 ? 2 : 3;
+}
+const licVe = () => isDueno() && !isDemo();                  // solo socios y administrador ven el aviso
+const licPausa = () => licNivel() >= 2 && !isAdmin();         // el administrador nunca queda en pausa
+function licFecha(k) { try { return new Date(k + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "long" }); } catch (e) { return k; } }
+function licWa() { return "https://wa.me/" + WITIX_WA + "?text=" + encodeURIComponent("Hola David, quiero ponerme al día con el pago de Witix POS."); }
+function licTexto(n) {
+  const c = lic.concepto ? " (" + esc(lic.concepto) + ")" : "";
+  let t = `<b>Hola 👋 La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}${c}.</b> `;
+  if (n === 1) t += "Vender, la caja y el inventario funcionan normal.";
+  else t += "Mientras se pone al día, <b>Finanzas</b> y la <b>descarga de evidencias</b> están en pausa." + (n >= 3 ? " El soporte técnico y las actualizaciones también." : "") + " Vender, la caja, el inventario, los domicilios y los respaldos siguen normal.";
+  return t;
+}
+function renderLic() {
+  const b = $("#licBar"); if (!b) return;
+  const n = licNivel();
+  let oculto = false; try { oculto = n === 1 && localStorage.getItem("lic_oculto") === st.today; } catch (e) {}
+  if (!n || !licVe() || oculto) { b.classList.remove("show"); b.innerHTML = ""; return; }
+  b.innerHTML = licTexto(n) + (isAdmin() ? `<div class="muted small" style="margin-top:6px">Vista de administrador: a ti no se te pausa nada.</div>` : "") +
+    `<div class="lr"><a class="p" href="${licWa()}" target="_blank" rel="noopener">Escribir a Witix</a>${n === 1 ? `<button data-act="licocultar">Recordar mañana</button>` : ""}</div>`;
+  b.classList.add("show");
+}
+function licPausaHtml(que) {
+  return `<div class="box" style="margin:14px;text-align:center;padding:22px 16px"><div style="font-size:30px">⏸️</div><h3 style="margin:8px 0">${esc(que)} está en pausa</h3>
+    <div class="muted" style="margin-bottom:14px;line-height:1.5">La licencia de Witix POS tiene un pago pendiente desde el ${esc(licFecha(lic.desde))}. Apenas se ponga al día, vuelve a funcionar el mismo día.<br>Vender, la caja y el inventario siguen normal.</div>
+    <a class="btn pri block" href="${licWa()}" target="_blank" rel="noopener" style="text-decoration:none">Escribir a Witix</a></div>`;
+}
+function licAjustesBox() {
+  if (!isAdmin()) return "";
+  const l = lic || {}, n = licNivel();
+  const est = ["Al día", "Aviso (días 0 a 14)", "Funciones en pausa (días 15 a 29)", "Sin soporte (día 30 en adelante)"][n];
+  return `<div class="box"><h3>Licencia Witix POS</h3><div class="muted small" style="padding:2px 0 10px">Solo lo ves tú. Estado actual: <b>${est}</b>. Nunca bloquea vender, la caja, el inventario, los domicilios ni los respaldos.</div>
+    <div class="field"><label>Estado del pago</label><select id="licPend"><option value="0" ${!l.pendiente ? "selected" : ""}>Al día</option><option value="1" ${l.pendiente ? "selected" : ""}>Pago pendiente</option></select></div>
+    <div class="field"><label>Pendiente desde (fecha en que venció)</label><input id="licDesde" type="date" value="${esc(l.desde || st.today)}"></div>
+    <div class="field"><label>Concepto (opcional)</label><input id="licConc" maxlength="60" placeholder="Ej: cuota 1 del desarrollo" value="${esc(l.concepto || "")}"></div>
+    <button class="btn pri block" data-act="licsave">Guardar</button></div>`;
+}
+async function licSave() {
+  if (!isAdmin()) return;
+  const pend = $("#licPend").value === "1", desde = $("#licDesde").value || st.today, concepto = ($("#licConc").value || "").trim().slice(0, 60);
+  const doc = { pendiente: pend, desde, concepto, at: Date.now(), by: ME };
+  try { await Store.set("config/licencia", doc); lic = doc; toast(pend ? "Guardado: pago pendiente desde el " + licFecha(desde) : "Guardado: licencia al día"); renderAll(); }
+  catch (e) { writeErr(e); }
+}
 function gotFresh(meta) { if (meta && !meta.fromCache && !st.confirmed) { st.confirmed = true; st.stale = false; clearTimeout(loadTimer); showBanner(); } }
 function subErr(e) { console.error(e); if (e && e.code === "revoked") { st.readonly = true; } st.stale = true; clearTimeout(loadTimer); showBanner(); }
 
@@ -613,6 +671,7 @@ function renderAll() {
   if (st.view === "ajustes") renderAjustes();
   if (st.view === "historial" && !histBusy) renderHist();
   renderTurno();
+  renderLic();
   fixCigarrillos();
   domAutoEntregado();
   if (modalRefresh) modalRefresh();
@@ -3203,6 +3262,7 @@ const finPct = (a, b) => b ? (a / b * 100).toFixed(1).replace(".", ",") + " %" :
 function finRow(l, v, opt) { opt = opt || {}; return `<div class="li"${opt.top ? ' style="border-top:1px solid var(--line2)"' : ""}><div class="a">${opt.b ? `<b style="display:block">${l}</b>` : `<span style="display:block">${l}</span>`}${opt.sub ? `<span class="muted small">${opt.sub}</span>` : ""}</div><span class="num" style="white-space:nowrap;padding-left:8px${opt.b ? ";font-weight:800" : ""}">${v}</span></div>`; }
 function renderFin() {
   const el = $("#fin"); if (!el || !fin) return;
+  if (licPausa()) { el.innerHTML = `<div class="sec"><button class="linkbtn" data-act="finback">← Ajustes</button><div class="h1">Finanzas</div></div>` + licPausaHtml("Finanzas"); return; }
   let h = `<div class="sec"><button class="linkbtn" data-act="finback">← Ajustes</button><div class="h1">Finanzas</div>
     <div class="row" style="align-items:center;gap:8px;margin-top:8px"><button class="btn" data-act="finmes" data-id="-1" style="flex:0 0 52px">‹</button><b style="flex:1;text-align:center;text-transform:capitalize">${esc(mesLabel(fin.mes))}</b><button class="btn" data-act="finmes" data-id="1" style="flex:0 0 52px">›</button></div></div>`;
   if (fin.busy && !fin.data) { el.innerHTML = h + `<div class="empty">Cargando…</div>`; return; }
@@ -3287,6 +3347,7 @@ function renderAjustes() {
   h += `<div class="box"><h3>Contraseñas</h3>${SOCIOS.concat(ADMINS, ENCARGADAS).map(s => `<div class="li"><div class="a"><b>${esc(s)}</b><span class="muted small">${pins[s] ? "Con contraseña" : "Sin contraseña todavía"}</span></div>${s === ME ? `<button class="linkbtn" data-act="mypin">Cambiar la mía</button>` : pins[s] ? `<button class="linkbtn" data-act="resetpin" data-id="${esc(s)}">Restablecer</button>` : ""}</div>`).join("")}</div>`;
   if (isDueno()) h += `<div class="box"><h3>Registro de movimientos</h3><div class="li"><div class="a"><b>Anulaciones y cambios de inventario</b><span class="muted small">Quién hizo cada cambio, cuándo y qué cambió. Solo lo ven los socios.</span></div><button class="linkbtn" data-act="regver">Ver registro</button></div><div class="li"><div class="a"><b>Descargar evidencias con fotos</b><span class="muted small">Todo el registro con las fotos de la cámara, en un archivo para revisar o hacer informes.</span></div><button class="linkbtn" data-act="evidexp">Descargar</button></div></div>`;
   h += `<div class="box"><h3>Gastos fijos del mes</h3><div class="li"><div class="a"><b class="num">${fmt(metas().g)}</b><span class="muted small">Se usan para calcular la meta de ventas.</span></div><button class="linkbtn" data-act="gastos">Ver o editar</button></div></div>`;
+  h += licAjustesBox();
   h += `<div class="box"><h3>Respaldo</h3><div class="muted small" style="padding:6px 0 10px">Descarga TODA la información (ventas, inventario, movimientos, catálogo, cajas) en un archivo de respaldo y una copia en Excel. Guárdalos en un lugar seguro.</div><button class="btn block" data-act="backup" style="margin-bottom:10px">Descargar respaldo completo</button></div>`;
   el.innerHTML = h;
 }
@@ -3313,6 +3374,7 @@ function regLine(r) {
   return `<div class="li"><div class="a"><b>${esc(t)}</b><span class="muted small">${esc(r.day)} ${hora(r.ts)} · <b>${esc(r.by)}</b></span><span class="small">${det}</span>${r.foto ? `<button class="linkbtn" style="display:block;text-align:left;padding:6px 0 0" data-act="regfoto" data-id="${esc(r.foto)}">📷 Ver foto</button>` : ""}</div><b class="num" style="${neg ? "color:#ff8a8a" : ""}">${val}</b></div>`;
 }
 async function evidExport(btn) {
+  if (licPausa()) { openModal(licPausaHtml("La descarga de evidencias")); return; }
   if (!isDueno()) return;
   if (btn) { btn.disabled = true; btn.textContent = "Preparando…"; }
   try {
@@ -3894,6 +3956,8 @@ document.addEventListener("click", async e => {
     case "bcsi": bcNoCode(id, false); break;
     case "bcman": { const v = ($("#bf_in").value || "").trim(); if (v.length < 3) { toast("Escanea o escribe el código"); break; } bcFillSave(v); break; }
     case "finopen": showView("fin"); break;
+    case "licsave": licSave(); break;
+    case "licocultar": try { localStorage.setItem("lic_oculto", st.today); } catch (e) {} renderLic(); break;
     case "finback": showView("ajustes"); break;
     case "finmes": if (fin) { fin.mes = shiftMes(fin.mes, Number(id)); renderFin(); } break;
     case "finnew": finModal(id); break;
@@ -4120,6 +4184,7 @@ async function start() {
     // un socio que ya estaba en este celular antes de las contraseñas debe crear la suya
     if (pinsLoaded && canCaja() && !isDemo() && !pins[ME] && !$("#ov").classList.contains("show")) newPinModal(ME, false);
   }, subErr);
+  Store.watchDoc("config/licencia", d => { lic = d || null; renderLic(); if (st.view === "fin") renderFin(); if (st.view === "ajustes") renderAjustes(); }, e => console.error(e));
   Store.watchDoc("config/gastos", (d, meta) => { st.gastos = d; gotFresh(meta); if (st.view === "historial" && !histBusy) renderHist(); if (st.view === "cierre") renderCierre(); }, subErr);
   Store.watchCol("stock", null, null, (docs, meta) => { const m = {}; for (const d of docs) { const { id, ...rest } = d; m[id] = rest; } st.stock = m; gotFresh(meta); renderAll(); }, subErr);
   Store.watchCol("items", null, null, (docs, meta) => { st.items = docs; gotFresh(meta); renderAll(); }, subErr);
